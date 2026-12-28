@@ -18,6 +18,7 @@ from ..geometry_utils import (
     get_or_create_collection,
 )
 from ..materials import create_material_library
+from ..props import build_courtyard_wall, build_flagstone_path, build_stone_lantern
 from ..roof import build_curved_roof
 from ..styles import get_style
 from mathutils import Euler, Vector
@@ -31,6 +32,7 @@ def generate_gate(
     weathering: float = 0.40,
     pillar_segments: int = 64,
     seed: int = 12,
+    shrine_approach: bool = False,
 ) -> Tuple[bpy.types.Collection, float]:
     """Generate a Japanese Myōjin Torii gate (for japanese*) or Chinese Paifang gate (for chinese*)."""
     style = get_style(style_name)
@@ -39,10 +41,19 @@ def generate_gate(
 
     if style.name.startswith("chinese"):
         return _build_paifang(width, height, style, mats, coll, tile_density, pillar_segments, seed)
-    return _build_torii(width, height, style, mats, coll, pillar_segments)
+    return _build_torii(width, height, style, mats, coll, pillar_segments, shrine_approach=shrine_approach, seed=seed)
 
 
-def _build_torii(width: float, height: float, style, mats, coll, pillar_segments: int = 64) -> Tuple[bpy.types.Collection, float]:
+def _build_torii(
+    width: float,
+    height: float,
+    style,
+    mats,
+    coll,
+    pillar_segments: int = 64,
+    shrine_approach: bool = False,
+    seed: int = 12,
+) -> Tuple[bpy.types.Collection, float]:
     mat_vermilion = mats["wood_vermilion"]
     mat_black = mats["wood_black_lacquer"]
     mat_stone = mats["stone_granite"]
@@ -152,12 +163,13 @@ def _build_torii(width: float, height: float, style, mats, coll, pillar_segments
         add_box_to_bm(bm_bronze, (0.14, 0.245, 0.365), (sx * (nuki_span * 0.5 - 0.05), 0.0, nuki_z), bevel=0.012, bevel_segments=2)
 
     # Central plaque strut (gakuzuka) running seamlessly from nuki into shimaki (zero gap)
-    plaque_z = (nuki_z + height) * 0.5
     gakuzuka_h = (height - 0.04) - nuki_z
     add_box_to_bm(bm_red, (0.28, 0.22, gakuzuka_h), (0.0, 0.0, nuki_z + gakuzuka_h * 0.5), bevel=0.015, bevel_segments=2)
 
-    # Detailed hengaku shrine plaque: black frame, bronze corner brackets, recessed inner tablet, gold trim & embossed calligraphy
-    frame_w, frame_d, frame_h = 0.78, 0.28, 1.02
+    # Detailed hengaku shrine plaque seated on a stepped black-lacquer dai pedestal (zero notch under plaque)
+    frame_w, frame_d, frame_h = 0.78, 0.28, 1.00
+    add_box_to_bm(bm_cap, (0.86, 0.30, 0.10), (0.0, 0.0, nuki_z + 0.195), bevel=0.012, bevel_segments=2)
+    plaque_z = min(height - 0.12 - frame_h * 0.5, nuki_z + 0.24 + frame_h * 0.5)
     add_box_to_bm(bm_cap, (frame_w, frame_d, frame_h), (0.0, 0.0, plaque_z), bevel=0.022, bevel_segments=2)
     for sy in (-1.0, 1.0):
         fy = sy * (frame_d * 0.5 + 0.008)
@@ -245,11 +257,88 @@ def _build_torii(width: float, height: float, style, mats, coll, pillar_segments
     bevel_bm(bm_ridge, offset=0.008, segments=1)
     finalize_bmesh(bm_ridge, "Torii_RidgeCrest", material=mat_bronze, coll=coll, smooth=True, uv_scale=1.2)
 
+    # Sacred braided shimenawa straw rope + 3 hanging tassels + 4 zigzag white shide paper streamers
+    bm_straw = bmesh.new()
+    bm_shide = bmesh.new()
+    rope_segs = 48
+    ring_segs = 14
+    x_attach = hx - (nuki_z * inward_tilt) - pillar_r * 0.72
+    z_attach = nuki_z - 0.19
+    sag = 0.42
+    rope_rings = []
+    for i in range(rope_segs + 1):
+        t = i / rope_segs
+        u = t * 2.0 - 1.0  # -1..1
+        rx = u * x_attach
+        rz = z_attach - sag * (1.0 - u * u)
+        # Tapered twisted rope profile (swells from 0.045m at ends to 0.115m at center)
+        base_r = 0.045 + 0.070 * (1.0 - u * u)
+        slope = (2.0 * sag * u) / max(0.2, x_attach)
+        tangent = Vector((1.0, 0.0, slope)).normalized()
+        normal_z = Vector((-tangent.z, 0.0, tangent.x)).normalized()
+        side_y = Vector((0.0, 1.0, 0.0))
+        ring = []
+        for s in range(ring_segs):
+            theta = (2.0 * math.pi * s) / ring_segs
+            rad = base_r * (1.0 + 0.12 * math.sin(3.0 * theta + 18.0 * t))
+            pt = Vector((rx, -0.02, rz)) + side_y * (math.cos(theta) * rad) + normal_z * (math.sin(theta) * rad)
+            ring.append(bm_straw.verts.new(pt))
+        rope_rings.append(ring)
+    for i in range(rope_segs):
+        ra, rb = rope_rings[i], rope_rings[i + 1]
+        for s in range(ring_segs):
+            sn = (s + 1) % ring_segs
+            bm_straw.faces.new((ra[s], ra[sn], rb[sn], rb[s]))
+    bm_straw.faces.new(list(reversed(rope_rings[0])))
+    bm_straw.faces.new(rope_rings[-1])
+
+    # 3 hanging tapered straw tassels
+    for u_t in (-0.48, 0.0, 0.48):
+        tx = u_t * x_attach
+        tz = z_attach - sag * (1.0 - u_t * u_t) - 0.06
+        add_cylinder_to_bm(bm_straw, 0.018, 0.046, 0.30, (tx, -0.02, tz - 0.15), segments=12)
+
+    # 4 hanging white zigzag shide paper streamers
+    for u_s in (-0.70, -0.24, 0.24, 0.70):
+        sx_p = u_s * x_attach
+        sz_top = z_attach - sag * (1.0 - u_s * u_s) - 0.05
+        for k_s in range(4):
+            off_x = (0.045 if k_s % 2 == 0 else -0.045)
+            add_box_to_bm(
+                bm_shide,
+                size=(0.095, 0.010, 0.145),
+                center=(sx_p + off_x * 0.65, -0.03, sz_top - 0.08 - k_s * 0.115),
+                rot_euler=(0.08 * (-1 if k_s % 2 == 0 else 1), 0.34 * (1 if k_s % 2 == 0 else -1), 0.0),
+                bevel=0.002,
+                bevel_segments=1,
+            )
+
+    finalize_bmesh(bm_straw, "Torii_Shimenawa", material=mats["straw_shimenawa"], coll=coll, smooth=True, uv_scale=1.8)
+    finalize_bmesh(bm_shide, "Torii_Shide", material=mats["paper_shide"], coll=coll, smooth=False, uv_scale=1.0)
+
     finalize_bmesh(bm_red, "Torii_Vermilion", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8)
     finalize_bmesh(bm_cap, "Torii_DarkCap", material=mat_black, coll=coll, smooth=True, uv_scale=1.0)
     finalize_bmesh(bm_stone, "Torii_StoneBases", material=mat_stone, coll=coll, smooth=True, uv_scale=0.8)
     finalize_bmesh(bm_bronze, "Torii_BronzeHardware", material=mat_bronze, coll=coll, smooth=True, uv_scale=1.5)
     finalize_bmesh(bm_gold, "Torii_TabletGold", material=mat_gold, coll=coll, smooth=False, uv_scale=1.2)
+
+    if shrine_approach:
+        build_flagstone_path(
+            y_start=-12.0, y_end=18.0, width=3.2,
+            mats=mats, coll=coll, name="Torii_SandoPath", seed=seed + 3,
+        )
+        lantern_positions = (
+            (-3.35, -4.8, 0.0),
+            (3.35, -4.8, 0.0),
+            (-3.15, 5.5, 0.0),
+            (3.15, 5.5, 0.0),
+            (-3.05, 12.5, 0.0),
+            (3.05, 12.5, 0.0),
+        )
+        for idx, lpos in enumerate(lantern_positions):
+            build_stone_lantern(lpos, mats, coll, name=f"Torii_Lantern_{idx}", scale=1.05, glow=True)
+        build_courtyard_wall((-18.0, 0.6), (-3.85, 0.6), 1.95, style, mats, coll, name="Torii_WingWall_L", seed=seed + 21)
+        build_courtyard_wall((3.85, 0.6), (18.0, 0.6), 1.95, style, mats, coll, name="Torii_WingWall_R", seed=seed + 22)
 
     return coll, height + 1.25
 

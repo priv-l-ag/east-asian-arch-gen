@@ -120,8 +120,9 @@ def main():
             weathering=args.weathering,
             pillar_segments=args.pillar_segments,
             seed=args.seed,
+            shrine_approach=True,
         )
-        hero_cam = ((8.0, -14.5, total_h * 0.44), (0.0, 0.0, total_h * 0.46), 36.0)
+        hero_cam = ((4.6, -13.6, 2.35), (0.0, 0.5, 3.35), 34.0)
         detail_cam = ((3.4, -5.2, total_h * 0.72), (0.0, 0.0, total_h * 0.78), 48.0)
 
     # Report evaluated polygon/vertex counts for verification
@@ -141,7 +142,8 @@ def main():
     setup_world_lighting(args.lighting)
 
     cam_cfg = detail_cam if args.camera == "detail" else hero_cam
-    create_aimed_camera("HeroCamera", cam_cfg[0], cam_cfg[1], cam_cfg[2])
+    use_dof = args.archetype == "gate" and args.camera == "hero"
+    create_aimed_camera("HeroCamera", cam_cfg[0], cam_cfg[1], cam_cfg[2], use_dof=use_dof, fstop=5.6)
 
     if args.export:
         ext = os.path.splitext(args.export)[1].lower()

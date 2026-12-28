@@ -141,6 +141,10 @@ def _build_image_pbr_material(
     desaturate_albedo: float = 0.0,
     uv_rot_z: float = 0.0,
     albedo_contrast: float = 1.0,
+    edge_wear: float = 0.0,
+    ground_grime: float = 0.0,
+    moss_up: float = 0.0,
+    macro_breakup: float = 0.0,
 ) -> bpy.types.Material:
     mat, nt, bsdf = _new_material(name)
     if nt is None:
@@ -183,6 +187,168 @@ def _build_image_pbr_material(
         t_mix.inputs[7].default_value = (*tint, 1.0)
         color_out = t_mix.outputs[2]
 
+    # Shared world-space geometry node for Forza weathering layers
+    geom = None
+    if edge_wear > 0.0 or ground_grime > 0.0 or moss_up > 0.0 or macro_breakup > 0.0:
+        geom = nt.nodes.new("ShaderNodeNewGeometry")
+        geom.location = (-980, 560)
+
+    # World-space macro breakup to eliminate visible texture tiling on large grounds/walls
+    macro_noise_out = None
+    if macro_breakup > 0.0 and geom is not None:
+        m_noise = nt.nodes.new("ShaderNodeTexNoise")
+        m_noise.location = (-740, 680)
+        m_noise.inputs["Scale"].default_value = 0.35
+        m_noise.inputs["Detail"].default_value = 5.0
+        m_noise.inputs["Roughness"].default_value = 0.6
+        nt.links.new(geom.outputs["Position"], m_noise.inputs["Vector"])
+        macro_noise_out = m_noise.outputs["Fac"]
+
+        m_val = nt.nodes.new("ShaderNodeMapRange")
+        m_val.location = (-520, 680)
+        m_val.inputs["To Min"].default_value = 1.0 - 0.16 * macro_breakup
+        m_val.inputs["To Max"].default_value = 1.0 + 0.14 * macro_breakup
+        nt.links.new(macro_noise_out, m_val.inputs["Value"])
+
+        m_hsv = nt.nodes.new("ShaderNodeHueSaturation")
+        m_hsv.location = (-280, 420)
+        nt.links.new(m_val.outputs["Result"], m_hsv.inputs["Value"])
+        nt.links.new(color_out, m_hsv.inputs["Color"])
+        color_out = m_hsv.outputs["Color"]
+
+    # Ground rain-splash grime & damp darkening near z = 0..1.35m
+    if ground_grime > 0.0 and geom is not None:
+        g_sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        g_sep.location = (-760, 480)
+        nt.links.new(geom.outputs["Position"], g_sep.inputs["Vector"])
+
+        g_map = nt.nodes.new("ShaderNodeMapRange")
+        g_map.clamp = True
+        g_map.location = (-580, 480)
+        g_map.inputs["From Min"].default_value = 0.0
+        g_map.inputs["From Max"].default_value = 1.35
+        g_map.inputs["To Min"].default_value = 1.0
+        g_map.inputs["To Max"].default_value = 0.0
+        nt.links.new(g_sep.outputs["Z"], g_map.inputs["Value"])
+
+        g_noise = nt.nodes.new("ShaderNodeTexNoise")
+        g_noise.location = (-760, 340)
+        g_noise.inputs["Scale"].default_value = 4.0
+        g_noise.inputs["Detail"].default_value = 6.0
+        nt.links.new(geom.outputs["Position"], g_noise.inputs["Vector"])
+
+        g_mul = nt.nodes.new("ShaderNodeMath")
+        g_mul.operation = 'MULTIPLY'
+        g_mul.use_clamp = True
+        g_mul.location = (-400, 480)
+        nt.links.new(g_map.outputs["Result"], g_mul.inputs[0])
+        nt.links.new(g_noise.outputs["Fac"], g_mul.inputs[1])
+
+        g_scale = nt.nodes.new("ShaderNodeMath")
+        g_scale.operation = 'MULTIPLY'
+        g_scale.use_clamp = True
+        g_scale.location = (-240, 480)
+        g_scale.inputs[1].default_value = ground_grime
+        nt.links.new(g_mul.outputs["Value"], g_scale.inputs[0])
+
+        g_mix = nt.nodes.new("ShaderNodeMix")
+        g_mix.data_type = 'RGBA'
+        g_mix.blend_type = 'MULTIPLY'
+        g_mix.location = (-80, 420)
+        nt.links.new(g_scale.outputs["Value"], g_mix.inputs["Factor"])
+        nt.links.new(color_out, g_mix.inputs[6])
+        g_mix.inputs[7].default_value = (0.38, 0.35, 0.30, 1.0)
+        color_out = g_mix.outputs[2]
+
+    # Subtle upward-facing moss on horizontal stone ledges & damp ground edges
+    if moss_up > 0.0 and geom is not None:
+        n_sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        n_sep.location = (-760, 820)
+        nt.links.new(geom.outputs["Normal"], n_sep.inputs["Vector"])
+
+        n_map = nt.nodes.new("ShaderNodeMapRange")
+        n_map.clamp = True
+        n_map.location = (-580, 820)
+        n_map.inputs["From Min"].default_value = 0.50
+        n_map.inputs["From Max"].default_value = 0.85
+        n_map.inputs["To Min"].default_value = 0.0
+        n_map.inputs["To Max"].default_value = 1.0
+        nt.links.new(n_sep.outputs["Z"], n_map.inputs["Value"])
+
+        ms_noise = nt.nodes.new("ShaderNodeTexNoise")
+        ms_noise.location = (-760, 960)
+        ms_noise.inputs["Scale"].default_value = 5.5
+        ms_noise.inputs["Detail"].default_value = 8.0
+        nt.links.new(geom.outputs["Position"], ms_noise.inputs["Vector"])
+
+        ms_mul = nt.nodes.new("ShaderNodeMath")
+        ms_mul.operation = 'MULTIPLY'
+        ms_mul.use_clamp = True
+        ms_mul.location = (-400, 860)
+        nt.links.new(n_map.outputs["Result"], ms_mul.inputs[0])
+        nt.links.new(ms_noise.outputs["Fac"], ms_mul.inputs[1])
+
+        ms_scale = nt.nodes.new("ShaderNodeMath")
+        ms_scale.operation = 'MULTIPLY'
+        ms_scale.use_clamp = True
+        ms_scale.location = (-240, 860)
+        ms_scale.inputs[1].default_value = moss_up
+        nt.links.new(ms_mul.outputs["Value"], ms_scale.inputs[0])
+
+        ms_mix = nt.nodes.new("ShaderNodeMix")
+        ms_mix.data_type = 'RGBA'
+        ms_mix.location = (-40, 620)
+        nt.links.new(ms_scale.outputs["Value"], ms_mix.inputs["Factor"])
+        nt.links.new(color_out, ms_mix.inputs[6])
+        ms_mix.inputs[7].default_value = (0.055, 0.105, 0.038, 1.0)
+        color_out = ms_mix.outputs[2]
+
+    # Pointiness edge wear on beveled timber/lacquer corners
+    edge_mask_out = None
+    if edge_wear > 0.0 and geom is not None:
+        ew_ramp = nt.nodes.new("ShaderNodeValToRGB")
+        ew_ramp.location = (-560, 1080)
+        ew_ramp.color_ramp.elements[0].position = 0.51
+        ew_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        ew_ramp.color_ramp.elements[1].position = 0.58
+        ew_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+        nt.links.new(geom.outputs["Pointiness"], ew_ramp.inputs["Fac"])
+
+        ew_noise = nt.nodes.new("ShaderNodeTexNoise")
+        ew_noise.location = (-560, 1240)
+        ew_noise.inputs["Scale"].default_value = 18.0
+        ew_noise.inputs["Detail"].default_value = 8.0
+        nt.links.new(geom.outputs["Position"], ew_noise.inputs["Vector"])
+
+        ew_mul = nt.nodes.new("ShaderNodeMath")
+        ew_mul.operation = 'MULTIPLY'
+        ew_mul.use_clamp = True
+        ew_mul.location = (-320, 1120)
+        nt.links.new(ew_ramp.outputs["Color"], ew_mul.inputs[0])
+        nt.links.new(ew_noise.outputs["Fac"], ew_mul.inputs[1])
+
+        ew_scale = nt.nodes.new("ShaderNodeMath")
+        ew_scale.operation = 'MULTIPLY'
+        ew_scale.use_clamp = True
+        ew_scale.location = (-160, 1120)
+        ew_scale.inputs[1].default_value = edge_wear
+        nt.links.new(ew_mul.outputs["Value"], ew_scale.inputs[0])
+        edge_mask_out = ew_scale.outputs["Value"]
+
+        ew_hsv = nt.nodes.new("ShaderNodeHueSaturation")
+        ew_hsv.location = (-20, 420)
+        ew_hsv.inputs["Saturation"].default_value = 0.65
+        ew_hsv.inputs["Value"].default_value = 1.28
+        nt.links.new(color_out, ew_hsv.inputs["Color"])
+
+        ew_mix = nt.nodes.new("ShaderNodeMix")
+        ew_mix.data_type = 'RGBA'
+        ew_mix.location = (80, 420)
+        nt.links.new(edge_mask_out, ew_mix.inputs["Factor"])
+        nt.links.new(color_out, ew_mix.inputs[6])
+        nt.links.new(ew_hsv.outputs["Color"], ew_mix.inputs[7])
+        color_out = ew_mix.outputs[2]
+
     # Per-instance brightness jitter (essential for realistic instanced ceramic roof tiles)
     if per_object_variation:
         obj_info = nt.nodes.new("ShaderNodeObjectInfo")
@@ -214,20 +380,42 @@ def _build_image_pbr_material(
 
     _add_ao_darken(nt, color_out, bsdf, distance=0.45, factor=ao_factor)
 
-    # Roughness
+    # Roughness (with optional macro breakup & edge-wear scuff)
     if "roughness" in maps:
         r_tex = _load_image_node(nt, maps["roughness"], non_color=True, loc=(-620, -140))
         nt.links.new(vec, r_tex.inputs["Vector"])
+        r_sock = r_tex.outputs["Color"]
         if abs(roughness_mult - 1.0) > 0.01:
             r_mul = nt.nodes.new("ShaderNodeMath")
             r_mul.operation = 'MULTIPLY'
             r_mul.use_clamp = True
             r_mul.inputs[1].default_value = roughness_mult
             r_mul.location = (-280, -140)
-            nt.links.new(r_tex.outputs["Color"], r_mul.inputs[0])
-            nt.links.new(r_mul.outputs["Value"], bsdf.inputs["Roughness"])
-        else:
-            nt.links.new(r_tex.outputs["Color"], bsdf.inputs["Roughness"])
+            nt.links.new(r_sock, r_mul.inputs[0])
+            r_sock = r_mul.outputs["Value"]
+        if macro_noise_out is not None:
+            r_mac = nt.nodes.new("ShaderNodeMapRange")
+            r_mac.location = (-120, -240)
+            r_mac.inputs["To Min"].default_value = -0.14 * macro_breakup
+            r_mac.inputs["To Max"].default_value = 0.14 * macro_breakup
+            nt.links.new(macro_noise_out, r_mac.inputs["Value"])
+            r_add = nt.nodes.new("ShaderNodeMath")
+            r_add.operation = 'ADD'
+            r_add.use_clamp = True
+            r_add.location = (60, -180)
+            nt.links.new(r_sock, r_add.inputs[0])
+            nt.links.new(r_mac.outputs["Result"], r_add.inputs[1])
+            r_sock = r_add.outputs["Value"]
+        if edge_mask_out is not None:
+            r_ew = nt.nodes.new("ShaderNodeMath")
+            r_ew.operation = 'MULTIPLY_ADD'
+            r_ew.use_clamp = True
+            r_ew.location = (220, -180)
+            r_ew.inputs[1].default_value = 0.22
+            nt.links.new(edge_mask_out, r_ew.inputs[0])
+            nt.links.new(r_sock, r_ew.inputs[2])
+            r_sock = r_ew.outputs["Value"]
+        nt.links.new(r_sock, bsdf.inputs["Roughness"])
 
     # Normal map (+ optional displacement micro-bump)
     norm_socket = None
@@ -582,10 +770,11 @@ def create_material_library(
     if "albedo" in hinoki_maps:
         mats["wood_vermilion"] = _build_image_pbr_material(
             "wood_vermilion", hinoki_maps, uv_scale=(0.85, 0.85, 0.85),
-            uv_rot_z=0.0, desaturate_albedo=0.90, albedo_contrast=0.45,
-            tint=(0.70, 0.072, 0.032), tint_factor=0.98,
-            roughness_mult=0.62, normal_strength=0.65, coat=0.42, coat_roughness=0.22,
-            ao_factor=0.48, bump_strength=0.05,
+            uv_rot_z=0.0, desaturate_albedo=0.90, albedo_contrast=0.42,
+            tint=(0.62, 0.052, 0.022), tint_factor=0.98,
+            roughness_mult=0.58, normal_strength=0.75, coat=0.46, coat_roughness=0.20,
+            ao_factor=0.50, bump_strength=0.06,
+            edge_wear=0.35, ground_grime=0.45, macro_breakup=0.22,
         )
         mats["wood_painted_teal"] = _build_image_pbr_material(
             "wood_painted_teal", hinoki_maps, uv_scale=(0.85, 0.85, 0.85),
@@ -609,10 +798,11 @@ def create_material_library(
     if "albedo" in black_wood_maps:
         mats["wood_black_lacquer"] = _build_image_pbr_material(
             "wood_black_lacquer", black_wood_maps, uv_scale=(0.9, 0.9, 0.9),
-            uv_rot_z=black_wood_rot, desaturate_albedo=0.85, albedo_contrast=0.55,
-            tint=(0.10, 0.088, 0.082), tint_factor=0.92,
-            roughness_mult=0.60, normal_strength=0.80, coat=0.34, coat_roughness=0.22,
-            ao_factor=0.52, bump_strength=0.07,
+            uv_rot_z=black_wood_rot, desaturate_albedo=0.85, albedo_contrast=0.50,
+            tint=(0.032, 0.029, 0.028), tint_factor=0.92,
+            roughness_mult=0.56, normal_strength=0.85, coat=0.38, coat_roughness=0.20,
+            ao_factor=0.54, bump_strength=0.07,
+            edge_wear=0.40, ground_grime=0.40, macro_breakup=0.20,
         )
     else:
         mats["wood_black_lacquer"] = _build_wood(
@@ -664,6 +854,7 @@ def create_material_library(
         mats["stone_ishigaki"] = _build_image_pbr_material(
             "stone_ishigaki", stone_maps, uv_scale=(0.75, 0.75, 0.75),
             roughness_mult=1.0, normal_strength=1.35, ao_factor=0.60, bump_strength=0.18,
+            moss_up=0.45, ground_grime=0.45, macro_breakup=0.25,
         )
     else:
         mats["stone_ishigaki"] = _build_stone(
@@ -680,8 +871,9 @@ def create_material_library(
         )
         mats["stone_granite"] = _build_image_pbr_material(
             "stone_granite", marble_maps, uv_scale=(1.2, 1.2, 1.2),
-            desaturate_albedo=0.75, tint=(0.46, 0.45, 0.42), tint_factor=0.72,
-            roughness_mult=1.25, normal_strength=1.35, ao_factor=0.62, bump_strength=0.24,
+            desaturate_albedo=0.75, tint=(0.28, 0.28, 0.26), tint_factor=0.82,
+            roughness_mult=1.25, normal_strength=1.45, ao_factor=0.62, bump_strength=0.26,
+            moss_up=0.55, ground_grime=0.55, macro_breakup=0.28,
         )
     else:
         mats["stone_marble"] = _build_stone(
@@ -696,12 +888,22 @@ def create_material_library(
     mats["shoji_paper"] = _build_shoji_paper("shoji_paper", emission_strength=shoji_emission)
     mats["metal_bronze_patina"] = _build_metal("metal_bronze_patina", (0.28, 0.21, 0.12), roughness=0.38, patina=True)
     mats["metal_gold_leaf"] = _build_metal("metal_gold_leaf", (0.90, 0.68, 0.18), roughness=0.22, patina=False)
+    mats["straw_shimenawa"] = _build_wood(
+        "straw_shimenawa", (0.30, 0.22, 0.11), (0.52, 0.40, 0.20),
+        roughness=0.86, bump_strength=0.28, weathering=weathering,
+    )
+    mats["paper_shide"] = _build_shoji_paper("paper_shide", emission_strength=0.0)
+    mats["foliage_cedar"] = _build_stone(
+        "foliage_cedar", (0.035, 0.072, 0.032), (0.075, 0.125, 0.052),
+        roughness=0.78, bump_strength=0.25, moss_up=False, weathering=0.2,
+    )
 
     gravel_maps = _find_pbr_maps("ground_gravel", texture_dir)
     if "albedo" in gravel_maps:
         mats["ground_gravel"] = _build_image_pbr_material(
             "ground_gravel", gravel_maps, uv_scale=(24.0, 24.0, 24.0),
             roughness_mult=1.05, normal_strength=1.35, ao_factor=0.45, bump_strength=0.20,
+            macro_breakup=0.48, moss_up=0.18,
         )
     else:
         mats["ground_gravel"] = _build_stone(

@@ -11,7 +11,7 @@ from .materials import create_material_library
 
 
 LIGHTING_PRESETS = {
-    "golden_hour": {"sun_elev_deg": 18.0, "sun_rot_deg": 128.0, "strength": 0.42, "air": 1.6, "dust": 1.8, "exposure": -2.35},
+    "golden_hour": {"sun_elev_deg": 11.5, "sun_rot_deg": 116.0, "strength": 0.44, "air": 2.0, "dust": 2.4, "exposure": -2.15},
     "afternoon": {"sun_elev_deg": 38.0, "sun_rot_deg": 135.0, "strength": 0.42, "air": 1.1, "dust": 1.0, "exposure": -2.9},
     "twilight": {"sun_elev_deg": 5.5, "sun_rot_deg": 118.0, "strength": 0.35, "air": 2.4, "dust": 2.5, "exposure": -1.3},
 }
@@ -71,6 +71,10 @@ def setup_world_lighting(preset: str = "golden_hour") -> None:
         scene.view_settings.view_transform = 'AgX'
     except Exception:
         scene.view_settings.view_transform = 'Filmic'
+    try:
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+    except Exception:
+        pass
     scene.view_settings.exposure = cfg["exposure"]
 
 
@@ -79,11 +83,17 @@ def create_aimed_camera(
     location: Tuple[float, float, float],
     target: Tuple[float, float, float],
     lens_mm: float = 38.0,
+    use_dof: bool = False,
+    fstop: float = 5.6,
 ) -> bpy.types.Object:
     coll = get_or_create_collection("Environment")
     cam_data = bpy.data.cameras.new(name)
     cam_data.lens = lens_mm
     cam_data.clip_end = 500.0
+    if use_dof:
+        cam_data.dof.use_dof = True
+        cam_data.dof.focus_distance = (Vector(target) - Vector(location)).length
+        cam_data.dof.aperture_fstop = fstop
     cam_obj = bpy.data.objects.new(name, cam_data)
     cam_obj.location = Vector(location)
     direction = Vector(target) - cam_obj.location
