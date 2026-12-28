@@ -44,39 +44,65 @@ def generate_gate(
 
 def _build_torii(width: float, height: float, style, mats, coll, pillar_segments: int = 64) -> Tuple[bpy.types.Collection, float]:
     mat_vermilion = mats["wood_vermilion"]
-    mat_dark = mats["wood_dark_timber"]
-    mat_stone = mats["stone_ishigaki"]
+    mat_black = mats["wood_black_lacquer"]
+    mat_stone = mats["stone_granite"]
+    mat_bronze = mats["metal_bronze_patina"]
     mat_gold = mats["metal_gold_leaf"]
 
     bm_red = bmesh.new()
     bm_cap = bmesh.new()
     bm_stone = bmesh.new()
+    bm_bronze = bmesh.new()
     bm_gold = bmesh.new()
 
     hx = width * 0.5
     pillar_r = 0.28
     inward_tilt = 0.065  # Authentic battered pillar lean (korobi)
 
-    # Lathed stone bases (kamebara) + black lower wrap (nemaki) + high-poly entasis red pillars (hashira)
+    # Stepped granite daiza + kamebara bases, tilted nemaki wraps, bronze collars, & high-poly entasis red pillars
     for sx in (-1.0, 1.0):
         px = sx * hx
+        tilt_rot = (0.0, -sx * inward_tilt, 0.0)
+
+        # Beveled octagonal granite base slab (daiza)
+        daiza_prof = [
+            (pillar_r * 2.05, 0.0),
+            (pillar_r * 2.02, 0.04),
+            (pillar_r * 1.95, 0.13),
+            (pillar_r * 1.88, 0.16),
+        ]
+        add_lathe_profile_to_bm(bm_stone, daiza_prof, center=(px, 0.0, 0.0), segments=8, rot_euler=(0.0, 0.0, math.pi / 8.0), cap_ends=True)
+
+        # Smooth carved granite pedestal (kamebara)
         kamebara_prof = [
-            (pillar_r * 1.72, 0.0),
-            (pillar_r * 1.66, 0.14),
-            (pillar_r * 1.54, 0.30),
-            (pillar_r * 1.40, 0.44),
-            (pillar_r * 1.24, 0.50),
+            (pillar_r * 1.76, 0.14),
+            (pillar_r * 1.70, 0.26),
+            (pillar_r * 1.56, 0.39),
+            (pillar_r * 1.38, 0.50),
+            (pillar_r * 1.22, 0.56),
         ]
         add_lathe_profile_to_bm(bm_stone, kamebara_prof, center=(px, 0.0, 0.0), segments=pillar_segments, cap_ends=True)
 
+        # Tilted black-lacquer lower protective wrap (nemaki) aligned seamlessly to pillar axis
+        nemaki_z0 = 0.44
+        nemaki_x0 = px - sx * (nemaki_z0 * inward_tilt)
         nemaki_prof = [
-            (pillar_r * 1.15, 0.44),
-            (pillar_r * 1.14, 0.80),
-            (pillar_r * 1.10, 1.15),
-            (pillar_r * 1.07, 1.24),
-            (pillar_r * 1.02, 1.28),
+            (pillar_r * 1.13, 0.0),
+            (pillar_r * 1.12, 0.38),
+            (pillar_r * 1.09, 0.72),
+            (pillar_r * 1.06, 0.85),
+            (pillar_r * 1.03, 0.90),
         ]
-        add_lathe_profile_to_bm(bm_cap, nemaki_prof, center=(px, 0.0, 0.0), segments=pillar_segments, cap_ends=True)
+        add_lathe_profile_to_bm(bm_cap, nemaki_prof, center=(nemaki_x0, 0.0, nemaki_z0), segments=pillar_segments, rot_euler=tilt_rot, cap_ends=True)
+
+        # Bronze collar ring sealing the top lip of the nemaki wrap
+        nemaki_ring_prof = [
+            (pillar_r * 1.03, 0.88),
+            (pillar_r * 1.09, 0.89),
+            (pillar_r * 1.09, 0.94),
+            (pillar_r * 1.01, 0.95),
+        ]
+        add_lathe_profile_to_bm(bm_bronze, nemaki_ring_prof, center=(nemaki_x0, 0.0, nemaki_z0), segments=pillar_segments, rot_euler=tilt_rot, cap_ends=True)
 
         top_x = px - sx * (height * inward_tilt)
         mid_x = (px + top_x) * 0.5
@@ -90,71 +116,140 @@ def _build_torii(width: float, height: float, style, mats, coll, pillar_segments
             v_rings=28,
             entasis=0.035,
             collar_bands=False,
-            rot_euler=(0.0, -sx * inward_tilt, 0.0),
+            rot_euler=tilt_rot,
         )
-        # Molded pillar collar ring (daiwa) at top
-        daiwa_prof = [
-            (pillar_r * 0.90, -0.09),
-            (pillar_r * 1.08, -0.06),
-            (pillar_r * 1.10, 0.02),
-            (pillar_r * 1.04, 0.09),
-        ]
-        add_lathe_profile_to_bm(bm_cap, daiwa_prof, center=(top_x, 0.0, height - 0.12), segments=pillar_segments, cap_ends=True)
 
-    # Lower tie beam (nuki) + locking wedges (kusabi)
+        # Molded pillar top collar ring (daiwa) + thin bronze trim band
+        daiwa_z = height - 0.12
+        daiwa_x = px - sx * (daiwa_z * inward_tilt)
+        daiwa_prof = [
+            (pillar_r * 0.90, -0.10),
+            (pillar_r * 1.08, -0.07),
+            (pillar_r * 1.11, 0.02),
+            (pillar_r * 1.05, 0.09),
+        ]
+        add_lathe_profile_to_bm(bm_cap, daiwa_prof, center=(daiwa_x, 0.0, daiwa_z), segments=pillar_segments, cap_ends=True)
+        daiwa_trim_prof = [
+            (pillar_r * 1.06, -0.12),
+            (pillar_r * 1.11, -0.11),
+            (pillar_r * 1.11, -0.07),
+            (pillar_r * 1.06, -0.06),
+        ]
+        add_lathe_profile_to_bm(bm_bronze, daiwa_trim_prof, center=(daiwa_x, 0.0, daiwa_z), segments=pillar_segments, cap_ends=True)
+
+    # Lower tie beam (nuki) + opposing tapered wedges (kusabi) + bronze end-cap sleeves
     nuki_z = height * 0.78
-    add_box_to_bm(bm_red, (width + 1.85, 0.22, 0.34), (0.0, 0.0, nuki_z), bevel=0.018, bevel_segments=2)
+    nuki_span = width + 1.85
+    add_box_to_bm(bm_red, (nuki_span, 0.22, 0.34), (0.0, 0.0, nuki_z), bevel=0.018, bevel_segments=2)
     for sx in (-1.0, 1.0):
         nx = sx * (hx - (nuki_z * inward_tilt))
-        add_box_to_bm(bm_cap, (0.76, 0.30, 0.12), (nx, 0.0, nuki_z + 0.20), bevel=0.01, bevel_segments=2)
+        # Upper and lower kusabi locking wedges clamping the nuki at each pillar
+        add_box_to_bm(bm_cap, (0.78, 0.31, 0.10), (nx, 0.0, nuki_z + 0.19), bevel=0.012, bevel_segments=2)
+        add_box_to_bm(bm_cap, (0.72, 0.30, 0.08), (nx, 0.0, nuki_z - 0.19), bevel=0.010, bevel_segments=2)
+        # Bronze end-cap sleeve wrapping outer ends of nuki
+        add_box_to_bm(bm_bronze, (0.14, 0.245, 0.365), (sx * (nuki_span * 0.5 - 0.05), 0.0, nuki_z), bevel=0.012, bevel_segments=2)
 
-    # Central plaque strut (gakuzuka) + gilded tablet frame
-    add_box_to_bm(bm_red, (0.28, 0.22, height * 0.20), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.015, bevel_segments=2)
-    add_box_to_bm(bm_cap, (0.68, 0.26, 0.92), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.02, bevel_segments=2)
-    add_box_to_bm(bm_gold, (0.50, 0.28, 0.72), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.015, bevel_segments=2)
+    # Central plaque strut (gakuzuka) running seamlessly from nuki into shimaki (zero gap)
+    plaque_z = (nuki_z + height) * 0.5
+    gakuzuka_h = (height - 0.04) - nuki_z
+    add_box_to_bm(bm_red, (0.28, 0.22, gakuzuka_h), (0.0, 0.0, nuki_z + gakuzuka_h * 0.5), bevel=0.015, bevel_segments=2)
 
-    # Smooth continuous 64-segment curved upper lintel (shimaki + dark kasagi cap) with beveled edges
+    # Detailed hengaku shrine plaque: black frame, bronze corner brackets, recessed inner tablet, gold trim & embossed calligraphy
+    frame_w, frame_d, frame_h = 0.78, 0.28, 1.02
+    add_box_to_bm(bm_cap, (frame_w, frame_d, frame_h), (0.0, 0.0, plaque_z), bevel=0.022, bevel_segments=2)
+    for sy in (-1.0, 1.0):
+        fy = sy * (frame_d * 0.5 + 0.008)
+        # Recessed dark inner panel
+        add_box_to_bm(bm_cap, (0.58, 0.02, 0.80), (0.0, fy, plaque_z), bevel=0.006, bevel_segments=1)
+        # Raised gold perimeter border strips
+        add_box_to_bm(bm_gold, (0.64, 0.028, 0.045), (0.0, fy + sy * 0.006, plaque_z + 0.42), bevel=0.006, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.64, 0.028, 0.045), (0.0, fy + sy * 0.006, plaque_z - 0.42), bevel=0.006, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.045, 0.028, 0.88), (-0.30, fy + sy * 0.006, plaque_z), bevel=0.006, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.045, 0.028, 0.88), (0.30, fy + sy * 0.006, plaque_z), bevel=0.006, bevel_segments=1)
+        # 4 decorative bronze corner brackets
+        for cx_s in (-1.0, 1.0):
+            for cz_s in (-1.0, 1.0):
+                add_box_to_bm(
+                    bm_bronze,
+                    (0.16, 0.036, 0.16),
+                    (cx_s * (frame_w * 0.5 - 0.06), fy + sy * 0.010, plaque_z + cz_s * (frame_h * 0.5 - 0.06)),
+                    bevel=0.008,
+                    bevel_segments=1,
+                )
+        # Stylized 3D embossed vertical gold calligraphy strokes
+        cy = fy + sy * 0.014
+        add_box_to_bm(bm_gold, (0.042, 0.024, 0.58), (0.0, cy, plaque_z + 0.02), bevel=0.005, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.28, 0.024, 0.042), (0.0, cy, plaque_z + 0.22), bevel=0.005, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.22, 0.024, 0.038), (0.0, cy, plaque_z + 0.04), bevel=0.005, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.30, 0.024, 0.040), (0.0, cy, plaque_z - 0.14), bevel=0.005, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.036, 0.024, 0.18), (-0.11, cy, plaque_z + 0.04), bevel=0.004, bevel_segments=1)
+        add_box_to_bm(bm_gold, (0.036, 0.024, 0.18), (0.11, cy, plaque_z + 0.04), bevel=0.004, bevel_segments=1)
+
+    # Smooth continuous 64-segment curved upper lintels (shimaki + peaked pentagonal kasagi + bronze ridge cap)
     span_top = width + 3.4
+    span_kasagi = span_top + 0.45
     segs = 64
 
-    def _add_curved_beam(bm_target, z_off: float, depth_y: float, thick_z: float):
+    def _add_curved_profile(bm_target, span: float, profile_yz, z_off: float, curve_amp: float = 0.68):
         rings = []
+        pn = len(profile_yz)
         for i in range(segs + 1):
             t = (i / segs) * 2.0 - 1.0
-            x = t * span_top * 0.5
-            curve = 0.68 * (abs(t) ** 2.4)
-            z_bot = height + z_off + curve
-            z_top = z_bot + thick_z
-            hy = depth_y * 0.5
-            v0 = bm_target.verts.new((x, -hy, z_bot))
-            v1 = bm_target.verts.new((x, hy, z_bot))
-            v2 = bm_target.verts.new((x, hy, z_top))
-            v3 = bm_target.verts.new((x, -hy, z_top))
-            rings.append((v0, v1, v2, v3))
+            x = t * span * 0.5
+            curve = curve_amp * (abs(t) ** 2.4)
+            z_base = height + z_off + curve
+            ring = [bm_target.verts.new((x, py, z_base + pz)) for py, pz in profile_yz]
+            rings.append(ring)
         for i in range(segs):
             a, b = rings[i], rings[i + 1]
-            for k in range(4):
-                kn = (k + 1) % 4
+            for k in range(pn):
+                kn = (k + 1) % pn
                 bm_target.faces.new((a[k], a[kn], b[kn], b[k]))
-        bm_target.faces.new((rings[0][3], rings[0][2], rings[0][1], rings[0][0]))
-        bm_target.faces.new((rings[-1][0], rings[-1][1], rings[-1][2], rings[-1][3]))
+        bm_target.faces.new(list(reversed(rings[0])))
+        bm_target.faces.new(rings[-1])
 
+    # Vermilion shimaki sub-lintel
+    shimaki_prof = [(-0.22, 0.0), (0.22, 0.0), (0.22, 0.30), (-0.22, 0.30)]
     bm_shimaki = bmesh.new()
-    _add_curved_beam(bm_shimaki, z_off=-0.10, depth_y=0.44, thick_z=0.30)
+    _add_curved_profile(bm_shimaki, span_top, shimaki_prof, z_off=-0.10, curve_amp=0.68)
     bevel_bm(bm_shimaki, offset=0.015, segments=2)
     finalize_bmesh(bm_shimaki, "Torii_Shimaki", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8)
 
+    # Peaked 6-vertex pitched roof kasagi cap in black lacquer
+    kasagi_prof = [
+        (-0.26, 0.0),
+        (0.26, 0.0),
+        (0.38, 0.06),
+        (0.38, 0.15),
+        (0.0, 0.34),
+        (-0.38, 0.15),
+        (-0.38, 0.06),
+    ]
     bm_kasagi = bmesh.new()
-    _add_curved_beam(bm_kasagi, z_off=0.20, depth_y=0.64, thick_z=0.28)
-    bevel_bm(bm_kasagi, offset=0.015, segments=2)
-    finalize_bmesh(bm_kasagi, "Torii_Kasagi", material=mat_dark, coll=coll, smooth=True, uv_scale=1.0)
+    _add_curved_profile(bm_kasagi, span_kasagi, kasagi_prof, z_off=0.20, curve_amp=0.68 * ((span_kasagi / span_top) ** 2.4))
+    bevel_bm(bm_kasagi, offset=0.012, segments=2)
+    finalize_bmesh(bm_kasagi, "Torii_Kasagi", material=mat_black, coll=coll, smooth=True, uv_scale=1.0)
+
+    # Swept bronze/copper ridge crest crowning the kasagi peak
+    ridge_prof = [
+        (-0.075, 0.31),
+        (0.075, 0.31),
+        (0.055, 0.385),
+        (0.0, 0.415),
+        (-0.055, 0.385),
+    ]
+    bm_ridge = bmesh.new()
+    _add_curved_profile(bm_ridge, span_kasagi + 0.04, ridge_prof, z_off=0.20, curve_amp=0.68 * ((span_kasagi / span_top) ** 2.4))
+    bevel_bm(bm_ridge, offset=0.008, segments=1)
+    finalize_bmesh(bm_ridge, "Torii_RidgeCrest", material=mat_bronze, coll=coll, smooth=True, uv_scale=1.2)
 
     finalize_bmesh(bm_red, "Torii_Vermilion", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8)
-    finalize_bmesh(bm_cap, "Torii_DarkCap", material=mat_dark, coll=coll, smooth=True, uv_scale=1.0)
+    finalize_bmesh(bm_cap, "Torii_DarkCap", material=mat_black, coll=coll, smooth=True, uv_scale=1.0)
     finalize_bmesh(bm_stone, "Torii_StoneBases", material=mat_stone, coll=coll, smooth=True, uv_scale=0.8)
+    finalize_bmesh(bm_bronze, "Torii_BronzeHardware", material=mat_bronze, coll=coll, smooth=True, uv_scale=1.5)
     finalize_bmesh(bm_gold, "Torii_TabletGold", material=mat_gold, coll=coll, smooth=False, uv_scale=1.2)
 
-    return coll, height + 1.2
+    return coll, height + 1.25
 
 
 def _build_paifang(width: float, height: float, style, mats, coll, tile_density: float, pillar_segments: int, seed: int) -> Tuple[bpy.types.Collection, float]:
