@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.blend1
+*.blend2
+exports/
+out/
+.DS_Store
+*.log
