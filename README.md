@@ -48,6 +48,16 @@ blender --background --python scripts/generate.py -- \
   --render renders/gate_japanese_torii.png
 ```
 
+## Photogrammetry PBR Textures (Poly Haven CC0 & Quixel Megascans)
+For Forza/AAA-level close-up wood grain, plaster patina, stone relief, and roof tile weathering, drop real PBR maps into `textures/<slot>/`. [`materials.py`](east_asian_arch_gen/materials.py) auto-detects both **Poly Haven** and **Quixel Megascans (free on Fab)** filenames (`Albedo`/`BaseColor`/`Diffuse`, `Roughness`, `Normal`/`nor_gl`, `AO`, `Displacement`), falling back to procedural shaders if a slot is empty.
+
+```bash
+# Download 7 free CC0 photogrammetry PBR sets from Poly Haven (2k or 4k)
+python3 scripts/fetch_cc0_textures.py --res 2k
+```
+
+Slots: `wood_hinoki`, `wood_dark_timber`, `plaster_shikkui`, `tile_ibushi`, `stone_ishigaki`, `stone_marble`, `ground_gravel`.
+
 ## Blender Add-on Installation
 1. Zip the `east_asian_arch_gen` folder (or copy it into Blender's add-ons directory).
 2. In Blender: **Edit → Preferences → Add-ons → Install** and enable **East Asian Arch Gen**.

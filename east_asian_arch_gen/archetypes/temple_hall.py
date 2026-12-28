@@ -119,11 +119,17 @@ def generate_temple_hall(
             for mh in range(1, 6):
                 mz = (z_floor + kh) + sh_h * (mh / 6.0)
                 add_box_to_bm(bm_wood, (bay_width - 0.32, 0.055, 0.036), (cx, -inner_hy - 0.025, mz), bevel=0.004, bevel_segments=2)
-            # Solid transom infill above door
+            # Carved ranma openwork transom grille above door
             t_bot = z_floor + kh + sh_h
             t_h = (z_floor + wall_height) - t_bot
-            if t_h > 0.01:
-                add_box_to_bm(bm_wall, (bay_width - 0.16, 0.16, t_h), (cx, -inner_hy, t_bot + t_h * 0.5), bevel=0.006, bevel_segments=2)
+            if t_h > 0.04:
+                tz = t_bot + t_h * 0.5
+                add_box_to_bm(bm_wall, (bay_width - 0.16, 0.14, t_h), (cx, -inner_hy + 0.02, tz), bevel=0.006, bevel_segments=2)
+                rw = bay_width - 0.34
+                for ir in range(7):
+                    rx = cx - rw * 0.5 + rw * ((ir + 0.5) / 7.0)
+                    add_box_to_bm(bm_wood, (0.032, 0.055, t_h - 0.04), (rx, -inner_hy - 0.035, tz), bevel=0.003, bevel_segments=2)
+                add_box_to_bm(bm_wood, (rw, 0.055, 0.030), (cx, -inner_hy - 0.035, tz), bevel=0.003, bevel_segments=2)
         else:
             add_box_to_bm(bm_wall, (bay_width - 0.22, 0.16, wall_height - 0.20), (cx, -inner_hy, z_floor + wall_height * 0.5), bevel=0.008, bevel_segments=2)
 
@@ -134,10 +140,15 @@ def generate_temple_hall(
     for side in (-1.0, 1.0):
         add_box_to_bm(bm_wall, (0.18, w_y - 0.20, wall_height - 0.12), (side * hx, 0.0, z_floor + wall_height * 0.5), bevel=0.008)
 
-    # Architrave / lintel ring beams
+    # Architrave / lintel ring beams + metallic kugikakushi nail covers at column joints
+    bm_metal = bmesh.new()
     for side in (-1.0, 1.0):
-        add_box_to_bm(bm_wood, (w_x + 0.48, 0.30, 0.32), (0.0, side * hy, z_top - 0.14), bevel=0.015)
-        add_box_to_bm(bm_wood, (0.30, w_y + 0.48, 0.32), (side * hx, 0.0, z_top - 0.14), bevel=0.015)
+        add_box_to_bm(bm_wood, (w_x + 0.48, 0.30, 0.32), (0.0, side * hy, z_top - 0.14), bevel=0.015, bevel_segments=2)
+        add_box_to_bm(bm_wood, (0.30, w_y + 0.48, 0.32), (side * hx, 0.0, z_top - 0.14), bevel=0.015, bevel_segments=2)
+    for ix in range(bays_x + 1):
+        kx = -hx + ix * bay_width
+        add_box_to_bm(bm_metal, (0.11, 0.04, 0.11), (kx, -hy - 0.16, z_top - 0.14), bevel=0.015, bevel_segments=2)
+    finalize_bmesh(bm_metal, "Hall_Metal_Fittings", material=mats[style.finial_material], coll=coll, smooth=True, uv_scale=2.0)
 
     # Painted frieze beam under brackets (distinctive Chinese imperial detail)
     frieze_mat = mats["wood_painted_teal"] if style.name == "chinese" else mat_dark
