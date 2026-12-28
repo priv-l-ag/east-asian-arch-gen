@@ -31,7 +31,7 @@ def link_to_collection(obj: bpy.types.Object, coll: bpy.types.Collection) -> Non
     coll.objects.link(obj)
 
 
-def apply_box_uv(bm: bmesh.types.BMesh, scale: float = 1.0) -> None:
+def apply_box_uv(bm: bmesh.types.BMesh, scale: float = 1.0, rotate_90: bool = False) -> None:
     """Simple cubic projection UVs so procedural/image textures never stretch."""
     uv_layer = bm.loops.layers.uv.verify()
     for face in bm.faces:
@@ -45,7 +45,10 @@ def apply_box_uv(bm: bmesh.types.BMesh, scale: float = 1.0) -> None:
                 u, v = co.y, co.z
             else:
                 u, v = co.x, co.z
-            loop[uv_layer].uv = (u * scale, v * scale)
+            if rotate_90:
+                loop[uv_layer].uv = (v * scale, u * scale)
+            else:
+                loop[uv_layer].uv = (u * scale, v * scale)
 
 
 def bevel_bm(bm: bmesh.types.BMesh, offset: float = 0.012, segments: int = 2) -> None:
@@ -78,9 +81,10 @@ def finalize_bmesh(
     coll: Optional[bpy.types.Collection] = None,
     smooth: bool = False,
     uv_scale: float = 1.0,
+    uv_rotate_90: bool = False,
 ) -> bpy.types.Object:
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    apply_box_uv(bm, scale=uv_scale)
+    apply_box_uv(bm, scale=uv_scale, rotate_90=uv_rotate_90)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()

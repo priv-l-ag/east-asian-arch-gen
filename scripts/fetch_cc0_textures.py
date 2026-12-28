@@ -20,7 +20,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT = os.path.join(REPO_ROOT, "textures")
 
 SLOT_MAP = {
-    "wood_hinoki": "japanese_cedar_planks",
+    "wood_hinoki": "fine_grained_wood",
     "wood_dark_timber": "dark_wood",
     "plaster_shikkui": "grey_plaster_02",
     "tile_ibushi": "grey_roof_tiles_02",

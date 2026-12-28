@@ -138,9 +138,11 @@ def _build_torii(width: float, height: float, style, mats, coll, pillar_segments
         add_lathe_profile_to_bm(bm_bronze, daiwa_trim_prof, center=(daiwa_x, 0.0, daiwa_z), segments=pillar_segments, cap_ends=True)
 
     # Lower tie beam (nuki) + opposing tapered wedges (kusabi) + bronze end-cap sleeves
+    bm_nuki = bmesh.new()
     nuki_z = height * 0.78
     nuki_span = width + 1.85
-    add_box_to_bm(bm_red, (nuki_span, 0.22, 0.34), (0.0, 0.0, nuki_z), bevel=0.018, bevel_segments=2)
+    add_box_to_bm(bm_nuki, (nuki_span, 0.22, 0.34), (0.0, 0.0, nuki_z), bevel=0.018, bevel_segments=2)
+    finalize_bmesh(bm_nuki, "Torii_Nuki", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8, uv_rotate_90=True)
     for sx in (-1.0, 1.0):
         nx = sx * (hx - (nuki_z * inward_tilt))
         # Upper and lower kusabi locking wedges clamping the nuki at each pillar
@@ -213,7 +215,7 @@ def _build_torii(width: float, height: float, style, mats, coll, pillar_segments
     bm_shimaki = bmesh.new()
     _add_curved_profile(bm_shimaki, span_top, shimaki_prof, z_off=-0.10, curve_amp=0.68)
     bevel_bm(bm_shimaki, offset=0.015, segments=2)
-    finalize_bmesh(bm_shimaki, "Torii_Shimaki", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8)
+    finalize_bmesh(bm_shimaki, "Torii_Shimaki", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8, uv_rotate_90=True)
 
     # Peaked 6-vertex pitched roof kasagi cap in black lacquer
     kasagi_prof = [
@@ -228,7 +230,7 @@ def _build_torii(width: float, height: float, style, mats, coll, pillar_segments
     bm_kasagi = bmesh.new()
     _add_curved_profile(bm_kasagi, span_kasagi, kasagi_prof, z_off=0.20, curve_amp=0.68 * ((span_kasagi / span_top) ** 2.4))
     bevel_bm(bm_kasagi, offset=0.012, segments=2)
-    finalize_bmesh(bm_kasagi, "Torii_Kasagi", material=mat_black, coll=coll, smooth=True, uv_scale=1.0)
+    finalize_bmesh(bm_kasagi, "Torii_Kasagi", material=mat_black, coll=coll, smooth=True, uv_scale=1.0, uv_rotate_90=True)
 
     # Swept bronze/copper ridge crest crowning the kasagi peak
     ridge_prof = [

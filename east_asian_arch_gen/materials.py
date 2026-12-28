@@ -5,6 +5,7 @@ Automatically detects and wires real photogrammetry PBR image texture sets
 falling back seamlessly to rich procedural shaders if maps are absent.
 """
 
+import math
 import os
 from typing import Dict, Optional, Tuple
 
@@ -138,12 +139,14 @@ def _build_image_pbr_material(
     per_object_variation: bool = False,
     bump_strength: float = 0.14,
     desaturate_albedo: float = 0.0,
+    uv_rot_z: float = 0.0,
+    albedo_contrast: float = 1.0,
 ) -> bpy.types.Material:
     mat, nt, bsdf = _new_material(name)
     if nt is None:
         return mat
 
-    vec = _add_uv_mapping(nt, scale=uv_scale)
+    vec = _add_uv_mapping(nt, scale=uv_scale, rot_z=uv_rot_z)
 
     # Albedo
     albedo_tex = _load_image_node(nt, maps["albedo"], non_color=False, loc=(-620, 220))
@@ -157,6 +160,17 @@ def _build_image_pbr_material(
         desat.inputs["Saturation"].default_value = max(0.0, min(1.0, 1.0 - desaturate_albedo))
         nt.links.new(color_out, desat.inputs["Color"])
         color_out = desat.outputs["Color"]
+
+    # Soften extreme grain contrast for painted/lacquered finishes while keeping organic wood pores
+    if albedo_contrast < 0.999:
+        c_mix = nt.nodes.new("ShaderNodeMix")
+        c_mix.data_type = 'RGBA'
+        c_mix.blend_type = 'MIX'
+        c_mix.inputs["Factor"].default_value = max(0.0, min(1.0, 1.0 - albedo_contrast))
+        c_mix.location = (-400, 220)
+        nt.links.new(color_out, c_mix.inputs[6])
+        c_mix.inputs[7].default_value = (0.85, 0.85, 0.85, 1.0)
+        color_out = c_mix.outputs[2]
 
     # Optional multiply tint (e.g. rich aged cedar or vermilion lacquer over scanned wood pores)
     if tint is not None and tint_factor > 0.0:
@@ -542,9 +556,9 @@ def create_material_library(
     hinoki_maps = _find_pbr_maps("wood_hinoki", texture_dir)
     if "albedo" in hinoki_maps:
         mats["wood_hinoki"] = _build_image_pbr_material(
-            "wood_hinoki", hinoki_maps, uv_scale=(1.2, 1.2, 1.2),
-            tint=(0.82, 0.62, 0.44), tint_factor=0.35, roughness_mult=0.95,
-            normal_strength=1.25, ao_factor=0.52, bump_strength=0.14,
+            "wood_hinoki", hinoki_maps, uv_scale=(1.1, 1.1, 1.1),
+            uv_rot_z=0.0, tint=(0.86, 0.66, 0.48), tint_factor=0.35, roughness_mult=0.95,
+            normal_strength=1.10, ao_factor=0.52, bump_strength=0.10,
         )
     else:
         mats["wood_hinoki"] = _build_wood(
@@ -556,8 +570,8 @@ def create_material_library(
     if "albedo" in dark_maps:
         mats["wood_dark_timber"] = _build_image_pbr_material(
             "wood_dark_timber", dark_maps, uv_scale=(1.1, 1.1, 1.1),
-            tint=(0.60, 0.48, 0.38), tint_factor=0.45, roughness_mult=1.0,
-            normal_strength=1.20, ao_factor=0.58, bump_strength=0.14,
+            uv_rot_z=math.pi * 0.5, tint=(0.60, 0.48, 0.38), tint_factor=0.45, roughness_mult=1.0,
+            normal_strength=1.10, ao_factor=0.58, bump_strength=0.10,
         )
     else:
         mats["wood_dark_timber"] = _build_wood(
@@ -567,16 +581,18 @@ def create_material_library(
 
     if "albedo" in hinoki_maps:
         mats["wood_vermilion"] = _build_image_pbr_material(
-            "wood_vermilion", hinoki_maps, uv_scale=(1.1, 1.1, 1.1),
-            desaturate_albedo=0.85, tint=(0.72, 0.075, 0.036), tint_factor=0.96,
-            roughness_mult=0.66, normal_strength=1.15, coat=0.38, coat_roughness=0.24,
-            ao_factor=0.52, bump_strength=0.12,
+            "wood_vermilion", hinoki_maps, uv_scale=(0.85, 0.85, 0.85),
+            uv_rot_z=0.0, desaturate_albedo=0.90, albedo_contrast=0.45,
+            tint=(0.70, 0.072, 0.032), tint_factor=0.98,
+            roughness_mult=0.62, normal_strength=0.65, coat=0.42, coat_roughness=0.22,
+            ao_factor=0.48, bump_strength=0.05,
         )
         mats["wood_painted_teal"] = _build_image_pbr_material(
-            "wood_painted_teal", hinoki_maps, uv_scale=(1.1, 1.1, 1.1),
-            desaturate_albedo=0.85, tint=(0.07, 0.28, 0.22), tint_factor=0.94,
-            roughness_mult=0.72, normal_strength=1.05, coat=0.22, coat_roughness=0.28,
-            ao_factor=0.52, bump_strength=0.10,
+            "wood_painted_teal", hinoki_maps, uv_scale=(0.85, 0.85, 0.85),
+            uv_rot_z=0.0, desaturate_albedo=0.90, albedo_contrast=0.48,
+            tint=(0.07, 0.28, 0.22), tint_factor=0.96,
+            roughness_mult=0.68, normal_strength=0.65, coat=0.24, coat_roughness=0.26,
+            ao_factor=0.50, bump_strength=0.05,
         )
     else:
         mats["wood_vermilion"] = _build_wood(
@@ -589,12 +605,14 @@ def create_material_library(
         )
 
     black_wood_maps = dark_maps if "albedo" in dark_maps else hinoki_maps
+    black_wood_rot = math.pi * 0.5 if "albedo" in dark_maps else 0.0
     if "albedo" in black_wood_maps:
         mats["wood_black_lacquer"] = _build_image_pbr_material(
-            "wood_black_lacquer", black_wood_maps, uv_scale=(1.2, 1.2, 1.2),
-            desaturate_albedo=0.80, tint=(0.11, 0.095, 0.090), tint_factor=0.90,
-            roughness_mult=0.64, normal_strength=1.25, coat=0.30, coat_roughness=0.24,
-            ao_factor=0.56, bump_strength=0.14,
+            "wood_black_lacquer", black_wood_maps, uv_scale=(0.9, 0.9, 0.9),
+            uv_rot_z=black_wood_rot, desaturate_albedo=0.85, albedo_contrast=0.55,
+            tint=(0.10, 0.088, 0.082), tint_factor=0.92,
+            roughness_mult=0.60, normal_strength=0.80, coat=0.34, coat_roughness=0.22,
+            ao_factor=0.52, bump_strength=0.07,
         )
     else:
         mats["wood_black_lacquer"] = _build_wood(
