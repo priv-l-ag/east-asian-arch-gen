@@ -73,7 +73,7 @@ def _build_wood(
     if nt is None:
         return mat
 
-    vec = _add_tex_coord(nt, scale=(2.0, 2.0, 12.0))
+    vec = _add_tex_coord(nt, scale=(16.0, 16.0, 1.4))
     noise = nt.nodes.new("ShaderNodeTexNoise")
     noise.location = (-540, 120)
     noise.inputs["Scale"].default_value = 9.0

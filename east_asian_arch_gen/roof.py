@@ -29,7 +29,7 @@ def _create_barrel_tile_mesh(
         return bpy.data.meshes[name]
 
     bm = bmesh.new()
-    segs = 7
+    segs = 16
     r_outer = width * 0.5
     thickness = width * 0.14
     r_inner = max(0.01, r_outer - thickness)
@@ -71,7 +71,7 @@ def _create_pan_tile_mesh(
         return bpy.data.meshes[name]
 
     bm = bmesh.new()
-    segs = 5
+    segs = 10
     hw = width * 0.52
     sag = width * 0.11
     thickness = 0.022
@@ -106,15 +106,19 @@ def _create_endcap_mesh(
     radius: float,
     material: bpy.types.Material,
 ) -> bpy.types.Mesh:
-    """Create a circular molded eave end-cap tile (nokimaru / wadang)."""
+    """Create a high-poly circular molded eave end-cap tile (nokimaru / wadang)."""
     if name in bpy.data.meshes:
         return bpy.data.meshes[name]
 
     bm = bmesh.new()
     # Disc facing -Y (down-slope), centered on barrel tile arch
-    cz = radius * 0.42
-    add_cylinder_to_bm(bm, radius, radius * 0.95, 0.045, (0.0, 0.0, cz), segments=14, rot_euler=(math.pi * 0.5, 0.0, 0.0))
-    add_cylinder_to_bm(bm, radius * 0.62, radius * 0.56, 0.062, (0.0, 0.0, cz), segments=12, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    cz = radius * 0.50
+    # Outer rim collar
+    add_cylinder_to_bm(bm, radius, radius * 0.96, 0.046, (0.0, 0.0, cz), segments=36, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    # Inner recessed disc + raised medallion ring
+    add_cylinder_to_bm(bm, radius * 0.80, radius * 0.78, 0.056, (0.0, -0.005, cz), segments=36, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cylinder_to_bm(bm, radius * 0.56, radius * 0.52, 0.068, (0.0, -0.009, cz), segments=32, rot_euler=(math.pi * 0.5, 0.0, 0.0))
+    add_cylinder_to_bm(bm, radius * 0.24, radius * 0.20, 0.078, (0.0, -0.012, cz), segments=24, rot_euler=(math.pi * 0.5, 0.0, 0.0))
     obj = finalize_bmesh(bm, name, material=material, smooth=True, uv_scale=2.5)
     mesh = obj.data
     bpy.data.objects.remove(obj, do_unlink=True)
@@ -205,8 +209,8 @@ def build_curved_roof(
     bm_rafters = bmesh.new()
     bm_ridges = bmesh.new()
 
-    nu = 18
-    nv = 12
+    nu = 40
+    nv = 20
     deck_thick = 0.14
 
     def eval_pt(u: float, v: float, fidx: int) -> Vector:
@@ -289,7 +293,7 @@ def build_curved_roof(
     )
     endcap_mesh = _create_endcap_mesh(
         f"Tile_Endcap_{style.name}",
-        radius=col_sp * 0.28,
+        radius=col_sp * 0.24,
         material=mat_tile,
     )
 
@@ -352,35 +356,68 @@ def build_curved_roof(
                     pm_loc = pm + normal * (-0.012 + rng.uniform(-jpos * 0.3, jpos * 0.3))
                     create_instance(f"{prefix}_PT_{fidx}_{j}_{i}", pan_mesh, pm_loc, rot, (1.0, 1.0, 1.0), coll)
 
-                # Circular eave end-cap sealing the bottom barrel tile mouth
+                # Circular eave end-cap sealing the bottom barrel tile mouth dead-center
                 if j == 0:
-                    cap_loc = loc - tan_y * (row_sp * 0.61)
+                    tile_up = Vector((rot[0][1], rot[1][1], rot[2][1])).normalized()
+                    cap_loc = loc - tile_up * (row_sp * 0.56)
                     create_instance(f"{prefix}_EC_{fidx}_{i}", endcap_mesh, cap_loc, rot, (1.0, 1.0, 1.0), coll)
 
-    # 3. Curved Corner Hip Ridges (chuiji)
+    # 3. Seamless Continuous Curved Corner Hip Ridges (chuiji)
     ridge_w = max(0.16, col_sp * 0.72)
     ridge_h = max(0.18, col_sp * 0.85)
+    ridge_segs = 32
+    # Multi-stepped ridge cross-section in (side_offset, z_offset) relative to corner curve
+    rw_half = ridge_w * 0.5
+    rw_top = ridge_w * 0.34
+    ridge_profile = [
+        (-rw_half, -0.04),
+        (rw_half, -0.04),
+        (rw_half, ridge_h * 0.68),
+        (rw_top, ridge_h * 0.74),
+        (rw_top, ridge_h * 1.05),
+        (-rw_top, ridge_h * 1.05),
+        (-rw_top, ridge_h * 0.74),
+        (-rw_half, ridge_h * 0.68),
+    ]
     for fidx in range(4):
-        pts = [eval_pt(1.0, j / 14.0, fidx) for j in range(15)]
-        for k in range(len(pts) - 1):
-            p0, p1 = pts[k], pts[k + 1]
-            mid = (p0 + p1) * 0.5 + Vector((0.0, 0.0, ridge_h * 0.35))
-            vec = p1 - p0
-            seg_len = vec.length
-            if seg_len < 0.02:
-                continue
-            d = vec.normalized()
-            yaw = math.atan2(d.y, d.x) - math.pi * 0.5
-            pitch = math.asin(max(-0.99, min(0.99, d.z)))
-            add_box_to_bm(
-                bm_ridges,
-                size=(ridge_w, seg_len * 1.12, ridge_h),
-                center=(mid.x, mid.y, mid.z),
-                rot_euler=(pitch, 0.0, yaw),
-                bevel=0.025,
-            )
+        pts = [eval_pt(1.0, j / ridge_segs, fidx) for j in range(ridge_segs + 1)]
+        rings = []
+        up_world = Vector((0.0, 0.0, 1.0))
+        for k, pt in enumerate(pts):
+            if k == 0:
+                tangent = (pts[1] - pts[0]).normalized()
+            elif k == len(pts) - 1:
+                tangent = (pts[-1] - pts[-2]).normalized()
+            else:
+                tangent = (pts[k + 1] - pts[k - 1]).normalized()
+            side = tangent.cross(up_world)
+            if side.length < 1e-5:
+                side = Vector((1.0, 0.0, 0.0))
+            else:
+                side.normalize()
+            normal = side.cross(tangent).normalized()
+            if normal.z < 0:
+                normal = -normal
+            ring = [bm_ridges.verts.new(pt + side * sx + normal * sz) for sx, sz in ridge_profile]
+            rings.append(ring)
 
-        # Upturned corner tip ornament (dragon/demon ridge end)
+        pn = len(ridge_profile)
+        for k in range(len(rings) - 1):
+            ra, rb = rings[k], rings[k + 1]
+            for s in range(pn):
+                sn = (s + 1) % pn
+                try:
+                    bm_ridges.faces.new((ra[s], ra[sn], rb[sn], rb[s]))
+                except ValueError:
+                    pass
+        # Cap ends of swept hip ridge
+        try:
+            bm_ridges.faces.new(list(reversed(rings[0])))
+            bm_ridges.faces.new(rings[-1])
+        except ValueError:
+            pass
+
+        # Upturned corner tip ornament (smooth beveled finial)
         tip = pts[0] + Vector((0.0, 0.0, ridge_h * 0.62))
         out_dir = (pts[0] - pts[1]).normalized()
         tip_yaw = math.atan2(out_dir.y, out_dir.x) - math.pi * 0.5
@@ -390,6 +427,7 @@ def build_curved_roof(
             center=(tip.x, tip.y, tip.z),
             rot_euler=(0.35, 0.0, tip_yaw),
             bevel=0.03,
+            bevel_segments=2,
         )
 
     # 4. Main Horizontal Top Ridge (zhengji / o-mune) if hip roof
@@ -402,6 +440,7 @@ def build_curved_roof(
             size=(ridge_half_x * 2.0 + mr_w * 0.6, mr_w, mr_h),
             center=(0.0, 0.0, ridge_z + mr_h * 0.36),
             bevel=0.03,
+            bevel_segments=2,
         )
         # Layered crest strip on top ridge
         add_box_to_bm(
@@ -409,6 +448,7 @@ def build_curved_roof(
             size=(ridge_half_x * 2.0 + mr_w * 0.85, mr_w * 0.62, mr_h * 0.38),
             center=(0.0, 0.0, ridge_z + mr_h * 0.95),
             bevel=0.02,
+            bevel_segments=2,
         )
 
         # End finials (onigawara / chiwen / shachihoko)
@@ -420,6 +460,7 @@ def build_curved_roof(
                 size=(mr_w * 0.85, mr_w * 1.25, mr_h * 1.65),
                 center=(fx, 0.0, ridge_z + mr_h * 0.88),
                 bevel=0.03,
+                bevel_segments=2,
             )
             add_cylinder_to_bm(
                 bm_finial,
@@ -427,10 +468,10 @@ def build_curved_roof(
                 radius_top=mr_w * 0.12,
                 height=mr_h * 1.15,
                 center=(fx + sx * 0.06, 0.0, ridge_z + mr_h * 1.95),
-                segments=10,
+                segments=32,
                 rot_euler=(0.0, sx * -0.25, 0.0),
             )
         finalize_bmesh(bm_finial, f"{prefix}_Finials", material=mat_finial, coll=coll, smooth=True, uv_scale=1.5)
 
-    finalize_bmesh(bm_ridges, f"{prefix}_Ridges", material=mat_ridge, coll=coll, smooth=False, uv_scale=1.2)
+    finalize_bmesh(bm_ridges, f"{prefix}_Ridges", material=mat_ridge, coll=coll, smooth=True, uv_scale=1.2)
     return ridge_z

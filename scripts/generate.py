@@ -44,6 +44,7 @@ def parse_args():
     p.add_argument("--bays-y", type=int, default=3)
     p.add_argument("--double-eave", action="store_true")
     p.add_argument("--tile-density", type=float, default=0.85)
+    p.add_argument("--pillar-segments", type=int, default=64)
     p.add_argument("--weathering", type=float, default=0.45)
     p.add_argument("--lighting", choices=["golden_hour", "afternoon", "twilight"], default="golden_hour")
     p.add_argument("--seed", type=int, default=42)
@@ -68,6 +69,7 @@ def main():
             tiers=args.tiers,
             tile_density=args.tile_density,
             weathering=args.weathering,
+            pillar_segments=args.pillar_segments,
             seed=args.seed,
         )
         hero_cam = ((19.5, -29.0, total_h * 0.34), (0.0, 0.0, total_h * 0.48), 34.0)
@@ -80,6 +82,7 @@ def main():
             double_eave=args.double_eave,
             tile_density=args.tile_density,
             weathering=args.weathering,
+            pillar_segments=args.pillar_segments,
             seed=args.seed,
         )
         hero_cam = ((18.5, -26.5, total_h * 0.54), (0.0, 0.0, total_h * 0.42), 34.0)
@@ -89,10 +92,24 @@ def main():
             style_name=args.style,
             tile_density=args.tile_density,
             weathering=args.weathering,
+            pillar_segments=args.pillar_segments,
             seed=args.seed,
         )
         hero_cam = ((8.0, -14.5, total_h * 0.44), (0.0, 0.0, total_h * 0.46), 36.0)
         detail_cam = ((3.4, -5.2, total_h * 0.72), (0.0, 0.0, total_h * 0.78), 48.0)
+
+    # Report evaluated polygon/vertex counts for verification
+    total_verts = 0
+    total_polys = 0
+    for obj in coll.objects:
+        if obj.type == 'MESH' and obj.data is not None:
+            v = len(obj.data.vertices)
+            f = len(obj.data.polygons)
+            total_verts += v
+            total_polys += f
+            if any(k in obj.name for k in ("Timber_Structure", "Column_Plinths", "Torii_Vermilion", "Torii_StoneBases", "Sorin_Spire")):
+                print(f"MESH_STATS {obj.name}: verts={v:,} polys={f:,}")
+    print(f"COLLECTION_STATS {coll.name}: objects={len(coll.objects):,} total_verts={total_verts:,} total_polys={total_polys:,}")
 
     setup_ground_plane(size=450.0, z=0.0)
     setup_world_lighting(args.lighting)

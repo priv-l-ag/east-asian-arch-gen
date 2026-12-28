@@ -7,7 +7,13 @@ import bpy
 
 from ..brackets import build_bracket_mesh, place_brackets_perimeter
 from ..foundation import build_ishigaki_foundation, build_xumizuo_foundation
-from ..geometry_utils import add_box_to_bm, add_cylinder_to_bm, finalize_bmesh, get_or_create_collection
+from ..geometry_utils import (
+    add_box_to_bm,
+    add_highpoly_pillar_to_bm,
+    add_highpoly_plinth_to_bm,
+    finalize_bmesh,
+    get_or_create_collection,
+)
 from ..materials import create_material_library
 from ..roof import build_curved_roof
 from ..styles import get_style
@@ -22,6 +28,7 @@ def generate_temple_hall(
     double_eave: bool = False,
     tile_density: float = 0.85,
     weathering: float = 0.35,
+    pillar_segments: int = 64,
     seed: int = 77,
 ) -> Tuple[bpy.types.Collection, float]:
     """Generate a photorealistic multi-bay Temple / Palace Hall with curved 3D-tiled hip roof."""
@@ -56,11 +63,11 @@ def generate_temple_hall(
     bm_plinth = bmesh.new()
 
     # Porch floor deck
-    add_box_to_bm(bm_dark, (w_x + 1.8, w_y + 2.2, 0.14), (0.0, 0.0, cur_z + 0.07), bevel=0.015)
+    add_box_to_bm(bm_dark, (w_x + 1.8, w_y + 2.2, 0.14), (0.0, 0.0, cur_z + 0.07), bevel=0.015, bevel_segments=2)
     z_floor = cur_z + 0.14
     z_top = z_floor + wall_height
 
-    # Outer colonnade columns on carved stone plinths
+    # Outer colonnade high-poly entasis columns on carved stone plinths
     col_r = 0.24
     for ix in range(bays_x + 1):
         x = -hx + ix * bay_width
@@ -68,8 +75,26 @@ def generate_temple_hall(
             if 0 < ix < bays_x and 0 < iy < bays_y:
                 continue
             y = -hy + iy * bay_width
-            add_cylinder_to_bm(bm_plinth, col_r * 1.48, col_r * 1.24, 0.22, (x, y, z_floor + 0.11), segments=14)
-            add_cylinder_to_bm(bm_wood, col_r, col_r * style.column_taper, wall_height, (x, y, z_floor + wall_height * 0.5), segments=16)
+            add_highpoly_plinth_to_bm(
+                bm_plinth,
+                col_radius=col_r,
+                height=0.28,
+                center=(x, y, z_floor + 0.14),
+                segments=pillar_segments,
+                style_type=style.foundation_type,
+            )
+            add_highpoly_pillar_to_bm(
+                bm_wood,
+                radius_bottom=col_r,
+                radius_top=col_r * style.column_taper,
+                height=wall_height,
+                center=(x, y, z_floor + wall_height * 0.5),
+                segments=pillar_segments,
+                v_rings=28,
+                entasis=0.045,
+                collar_bands=True,
+                seed=seed + ix * 10 + iy,
+            )
 
     # Recessed inner sanctuary wall + glowing lattice doors on front (-Y)
     inner_hx = hx - 0.15
@@ -82,7 +107,7 @@ def generate_temple_hall(
         if is_door:
             # Lower carved door panel
             kh = wall_height * 0.26
-            add_box_to_bm(bm_wood, (bay_width - 0.26, 0.10, kh), (cx, -inner_hy, z_floor + kh * 0.5), bevel=0.01)
+            add_box_to_bm(bm_wood, (bay_width - 0.26, 0.10, kh), (cx, -inner_hy, z_floor + kh * 0.5), bevel=0.01, bevel_segments=2)
             # Glowing shoji/lattice window pane (tucked slightly behind muntins)
             sh_h = wall_height * 0.58
             sh_z = z_floor + kh + sh_h * 0.5
@@ -90,12 +115,17 @@ def generate_temple_hall(
             # Fine lattice muntins on the front (-Y) face
             for mv in range(1, 5):
                 mx = cx - (bay_width - 0.34) * 0.5 + (bay_width - 0.34) * (mv / 5.0)
-                add_box_to_bm(bm_wood, (0.042, 0.055, sh_h), (mx, -inner_hy - 0.025, sh_z), bevel=0.004)
+                add_box_to_bm(bm_wood, (0.042, 0.055, sh_h), (mx, -inner_hy - 0.025, sh_z), bevel=0.004, bevel_segments=2)
             for mh in range(1, 6):
                 mz = (z_floor + kh) + sh_h * (mh / 6.0)
-                add_box_to_bm(bm_wood, (bay_width - 0.32, 0.055, 0.036), (cx, -inner_hy - 0.025, mz), bevel=0.004)
+                add_box_to_bm(bm_wood, (bay_width - 0.32, 0.055, 0.036), (cx, -inner_hy - 0.025, mz), bevel=0.004, bevel_segments=2)
+            # Solid transom infill above door
+            t_bot = z_floor + kh + sh_h
+            t_h = (z_floor + wall_height) - t_bot
+            if t_h > 0.01:
+                add_box_to_bm(bm_wall, (bay_width - 0.16, 0.16, t_h), (cx, -inner_hy, t_bot + t_h * 0.5), bevel=0.006, bevel_segments=2)
         else:
-            add_box_to_bm(bm_wall, (bay_width - 0.22, 0.16, wall_height - 0.20), (cx, -inner_hy, z_floor + wall_height * 0.5), bevel=0.008)
+            add_box_to_bm(bm_wall, (bay_width - 0.22, 0.16, wall_height - 0.20), (cx, -inner_hy, z_floor + wall_height * 0.5), bevel=0.008, bevel_segments=2)
 
         # Back wall solid
         add_box_to_bm(bm_wall, (bay_width - 0.18, 0.18, wall_height - 0.12), (cx, hy - 0.05, z_floor + wall_height * 0.5), bevel=0.008)

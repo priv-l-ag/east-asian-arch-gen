@@ -6,7 +6,7 @@ from typing import Dict
 import bmesh
 import bpy
 
-from .geometry_utils import add_box_to_bm, add_cylinder_to_bm, finalize_bmesh, make_rng
+from .geometry_utils import add_box_to_bm, add_cylinder_to_bm, add_lathe_profile_to_bm, finalize_bmesh, make_rng
 from .styles import StylePreset
 
 
@@ -203,8 +203,19 @@ def _add_marble_balustrade(bm: bmesh.types.BMesh, wx: float, wy: float, base_z: 
 
     def add_post(x: float, y: float):
         add_box_to_bm(bm, (0.16, 0.16, post_h), (x, y, base_z + post_h * 0.5), bevel=0.012)
-        add_box_to_bm(bm, (0.20, 0.20, 0.08), (x, y, base_z + post_h + 0.04), bevel=0.012)
-        add_cylinder_to_bm(bm, 0.085, 0.03, 0.18, (x, y, base_z + post_h + 0.17), segments=10)
+        add_box_to_bm(bm, (0.20, 0.20, 0.08), (x, y, base_z + post_h + 0.04), bevel=0.012, bevel_segments=2)
+        z0 = base_z + post_h + 0.08
+        lotus_prof = [
+            (0.082, z0),
+            (0.095, z0 + 0.03),
+            (0.088, z0 + 0.06),
+            (0.068, z0 + 0.09),
+            (0.086, z0 + 0.13),
+            (0.072, z0 + 0.17),
+            (0.038, z0 + 0.21),
+            (0.008, z0 + 0.24),
+        ]
+        add_lathe_profile_to_bm(bm, lotus_prof, center=(x, y, 0.0), segments=32, cap_ends=True)
 
     def add_span(p0, p1):
         dx = p1[0] - p0[0]

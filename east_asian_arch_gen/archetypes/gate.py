@@ -7,7 +7,16 @@ import bmesh
 import bpy
 
 from ..brackets import build_bracket_mesh
-from ..geometry_utils import add_box_to_bm, add_cylinder_to_bm, create_instance, finalize_bmesh, get_or_create_collection
+from ..geometry_utils import (
+    add_box_to_bm,
+    add_cylinder_to_bm,
+    add_highpoly_pillar_to_bm,
+    add_lathe_profile_to_bm,
+    bevel_bm,
+    create_instance,
+    finalize_bmesh,
+    get_or_create_collection,
+)
 from ..materials import create_material_library
 from ..roof import build_curved_roof
 from ..styles import get_style
@@ -20,6 +29,7 @@ def generate_gate(
     height: float = 6.2,
     tile_density: float = 0.85,
     weathering: float = 0.40,
+    pillar_segments: int = 64,
     seed: int = 12,
 ) -> Tuple[bpy.types.Collection, float]:
     """Generate a Japanese Myōjin Torii gate (for japanese*) or Chinese Paifang gate (for chinese*)."""
@@ -28,11 +38,11 @@ def generate_gate(
     coll = get_or_create_collection(f"Gate_{style.name}")
 
     if style.name.startswith("chinese"):
-        return _build_paifang(width, height, style, mats, coll, tile_density, seed)
-    return _build_torii(width, height, style, mats, coll)
+        return _build_paifang(width, height, style, mats, coll, tile_density, pillar_segments, seed)
+    return _build_torii(width, height, style, mats, coll, pillar_segments)
 
 
-def _build_torii(width: float, height: float, style, mats, coll) -> Tuple[bpy.types.Collection, float]:
+def _build_torii(width: float, height: float, style, mats, coll, pillar_segments: int = 64) -> Tuple[bpy.types.Collection, float]:
     mat_vermilion = mats["wood_vermilion"]
     mat_dark = mats["wood_dark_timber"]
     mat_stone = mats["stone_ishigaki"]
@@ -47,40 +57,65 @@ def _build_torii(width: float, height: float, style, mats, coll) -> Tuple[bpy.ty
     pillar_r = 0.28
     inward_tilt = 0.065  # Authentic battered pillar lean (korobi)
 
-    # Stone bases (kamebara) + black lower wrap (nemaki) + red tapered pillars (hashira)
+    # Lathed stone bases (kamebara) + black lower wrap (nemaki) + high-poly entasis red pillars (hashira)
     for sx in (-1.0, 1.0):
         px = sx * hx
-        add_cylinder_to_bm(bm_stone, pillar_r * 1.65, pillar_r * 1.38, 0.48, (px, 0.0, 0.24), segments=16)
-        add_cylinder_to_bm(bm_cap, pillar_r * 1.12, pillar_r * 1.06, 0.82, (px, 0.0, 0.86), segments=18)
+        kamebara_prof = [
+            (pillar_r * 1.72, 0.0),
+            (pillar_r * 1.66, 0.14),
+            (pillar_r * 1.54, 0.30),
+            (pillar_r * 1.40, 0.44),
+            (pillar_r * 1.24, 0.50),
+        ]
+        add_lathe_profile_to_bm(bm_stone, kamebara_prof, center=(px, 0.0, 0.0), segments=pillar_segments, cap_ends=True)
+
+        nemaki_prof = [
+            (pillar_r * 1.15, 0.44),
+            (pillar_r * 1.14, 0.80),
+            (pillar_r * 1.10, 1.15),
+            (pillar_r * 1.07, 1.24),
+            (pillar_r * 1.02, 1.28),
+        ]
+        add_lathe_profile_to_bm(bm_cap, nemaki_prof, center=(px, 0.0, 0.0), segments=pillar_segments, cap_ends=True)
+
         top_x = px - sx * (height * inward_tilt)
         mid_x = (px + top_x) * 0.5
-        add_cylinder_to_bm(
+        add_highpoly_pillar_to_bm(
             bm_red,
-            pillar_r,
-            pillar_r * 0.84,
-            height,
-            (mid_x, 0.0, height * 0.5 + 0.20),
-            segments=20,
+            radius_bottom=pillar_r,
+            radius_top=pillar_r * 0.84,
+            height=height,
+            center=(mid_x, 0.0, height * 0.5 + 0.20),
+            segments=pillar_segments,
+            v_rings=28,
+            entasis=0.035,
+            collar_bands=False,
             rot_euler=(0.0, -sx * inward_tilt, 0.0),
         )
-        # Pillar collar ring (daiwa) at top
-        add_cylinder_to_bm(bm_cap, pillar_r * 1.06, pillar_r * 1.06, 0.14, (top_x, 0.0, height - 0.12), segments=18)
+        # Molded pillar collar ring (daiwa) at top
+        daiwa_prof = [
+            (pillar_r * 0.90, -0.09),
+            (pillar_r * 1.08, -0.06),
+            (pillar_r * 1.10, 0.02),
+            (pillar_r * 1.04, 0.09),
+        ]
+        add_lathe_profile_to_bm(bm_cap, daiwa_prof, center=(top_x, 0.0, height - 0.12), segments=pillar_segments, cap_ends=True)
 
     # Lower tie beam (nuki) + locking wedges (kusabi)
     nuki_z = height * 0.78
-    add_box_to_bm(bm_red, (width + 1.85, 0.22, 0.34), (0.0, 0.0, nuki_z), bevel=0.018)
+    add_box_to_bm(bm_red, (width + 1.85, 0.22, 0.34), (0.0, 0.0, nuki_z), bevel=0.018, bevel_segments=2)
     for sx in (-1.0, 1.0):
         nx = sx * (hx - (nuki_z * inward_tilt))
-        add_box_to_bm(bm_cap, (0.76, 0.30, 0.12), (nx, 0.0, nuki_z + 0.20), bevel=0.01)
+        add_box_to_bm(bm_cap, (0.76, 0.30, 0.12), (nx, 0.0, nuki_z + 0.20), bevel=0.01, bevel_segments=2)
 
     # Central plaque strut (gakuzuka) + gilded tablet frame
-    add_box_to_bm(bm_red, (0.28, 0.22, height * 0.20), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.015)
-    add_box_to_bm(bm_cap, (0.68, 0.26, 0.92), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.02)
-    add_box_to_bm(bm_gold, (0.50, 0.28, 0.72), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.015)
+    add_box_to_bm(bm_red, (0.28, 0.22, height * 0.20), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.015, bevel_segments=2)
+    add_box_to_bm(bm_cap, (0.68, 0.26, 0.92), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.02, bevel_segments=2)
+    add_box_to_bm(bm_gold, (0.50, 0.28, 0.72), (0.0, 0.0, (nuki_z + height) * 0.5), bevel=0.015, bevel_segments=2)
 
-    # Smooth continuous curved upper lintel (shimaki + dark kasagi cap)
+    # Smooth continuous 64-segment curved upper lintel (shimaki + dark kasagi cap) with beveled edges
     span_top = width + 3.4
-    segs = 32
+    segs = 64
 
     def _add_curved_beam(bm_target, z_off: float, depth_y: float, thick_z: float):
         rings = []
@@ -104,8 +139,15 @@ def _build_torii(width: float, height: float, style, mats, coll) -> Tuple[bpy.ty
         bm_target.faces.new((rings[0][3], rings[0][2], rings[0][1], rings[0][0]))
         bm_target.faces.new((rings[-1][0], rings[-1][1], rings[-1][2], rings[-1][3]))
 
-    _add_curved_beam(bm_red, z_off=-0.10, depth_y=0.44, thick_z=0.30)
-    _add_curved_beam(bm_cap, z_off=0.20, depth_y=0.64, thick_z=0.28)
+    bm_shimaki = bmesh.new()
+    _add_curved_beam(bm_shimaki, z_off=-0.10, depth_y=0.44, thick_z=0.30)
+    bevel_bm(bm_shimaki, offset=0.015, segments=2)
+    finalize_bmesh(bm_shimaki, "Torii_Shimaki", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8)
+
+    bm_kasagi = bmesh.new()
+    _add_curved_beam(bm_kasagi, z_off=0.20, depth_y=0.64, thick_z=0.28)
+    bevel_bm(bm_kasagi, offset=0.015, segments=2)
+    finalize_bmesh(bm_kasagi, "Torii_Kasagi", material=mat_dark, coll=coll, smooth=True, uv_scale=1.0)
 
     finalize_bmesh(bm_red, "Torii_Vermilion", material=mat_vermilion, coll=coll, smooth=True, uv_scale=0.8)
     finalize_bmesh(bm_cap, "Torii_DarkCap", material=mat_dark, coll=coll, smooth=True, uv_scale=1.0)
@@ -115,7 +157,7 @@ def _build_torii(width: float, height: float, style, mats, coll) -> Tuple[bpy.ty
     return coll, height + 1.2
 
 
-def _build_paifang(width: float, height: float, style, mats, coll, tile_density: float, seed: int) -> Tuple[bpy.types.Collection, float]:
+def _build_paifang(width: float, height: float, style, mats, coll, tile_density: float, pillar_segments: int, seed: int) -> Tuple[bpy.types.Collection, float]:
     mat_wood = mats[style.wood_primary_material]
     mat_stone = mats[style.foundation_material]
     mat_frieze = mats["wood_painted_teal"]
@@ -129,10 +171,21 @@ def _build_paifang(width: float, height: float, style, mats, coll, tile_density:
     xs = [-(center_span * 0.5 + side_span), -center_span * 0.5, center_span * 0.5, center_span * 0.5 + side_span]
     hs = [height * 0.78, height, height, height * 0.78]
 
-    for x, h in zip(xs, hs):
+    for idx, (x, h) in enumerate(zip(xs, hs)):
         # Drum-style carved stone base (baogushi)
-        add_box_to_bm(bm_stone, (0.72, 1.35, 0.85), (x, 0.0, 0.425), bevel=0.035)
-        add_cylinder_to_bm(bm_wood, 0.22, 0.19, h, (x, 0.0, h * 0.5), segments=16)
+        add_box_to_bm(bm_stone, (0.72, 1.35, 0.85), (x, 0.0, 0.425), bevel=0.035, bevel_segments=2)
+        add_highpoly_pillar_to_bm(
+            bm_wood,
+            radius_bottom=0.22,
+            radius_top=0.19,
+            height=h,
+            center=(x, 0.0, h * 0.5),
+            segments=pillar_segments,
+            v_rings=24,
+            entasis=0.035,
+            collar_bands=True,
+            seed=seed + idx,
+        )
 
     # Crossbeams & painted plaques
     add_box_to_bm(bm_wood, (center_span + 0.4, 0.28, 0.34), (0.0, 0.0, height * 0.80), bevel=0.015)

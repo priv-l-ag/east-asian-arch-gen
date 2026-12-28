@@ -43,6 +43,7 @@ class EAARCH_Properties(bpy.types.PropertyGroup):
     bays_y: IntProperty(name="Bays (Depth)", default=3, min=1, max=5)
     double_eave: BoolProperty(name="Double Eave Roof", default=False)
     tile_density: FloatProperty(name="Tile Density", default=0.85, min=0.4, max=1.4)
+    pillar_segments: IntProperty(name="Pillar Segments", default=64, min=32, max=128)
     weathering: FloatProperty(name="Weathering & Moss", default=0.45, min=0.0, max=1.0)
     lighting_preset: EnumProperty(
         name="Lighting",
@@ -70,6 +71,7 @@ class EAARCH_OT_Generate(bpy.types.Operator):
                 tiers=p.tiers,
                 tile_density=p.tile_density,
                 weathering=p.weathering,
+                pillar_segments=p.pillar_segments,
                 seed=p.seed,
             )
         elif p.archetype == "TEMPLE_HALL":
@@ -80,6 +82,7 @@ class EAARCH_OT_Generate(bpy.types.Operator):
                 double_eave=p.double_eave,
                 tile_density=p.tile_density,
                 weathering=p.weathering,
+                pillar_segments=p.pillar_segments,
                 seed=p.seed,
             )
         else:
@@ -87,6 +90,7 @@ class EAARCH_OT_Generate(bpy.types.Operator):
                 style_name=p.style,
                 tile_density=p.tile_density,
                 weathering=p.weathering,
+                pillar_segments=p.pillar_segments,
                 seed=p.seed,
             )
         setup_ground_plane()
@@ -137,6 +141,7 @@ class EAARCH_PT_Panel(bpy.types.Panel):
             layout.prop(p, "bays_y")
             layout.prop(p, "double_eave")
         layout.prop(p, "tile_density")
+        layout.prop(p, "pillar_segments")
         layout.prop(p, "weathering")
         layout.prop(p, "lighting_preset")
         layout.prop(p, "seed")
