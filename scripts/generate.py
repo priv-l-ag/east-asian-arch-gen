@@ -18,7 +18,13 @@ if REPO_ROOT not in sys.path:
 
 import bpy
 
-from east_asian_arch_gen.archetypes import generate_gate, generate_pagoda, generate_temple_hall
+from east_asian_arch_gen.archetypes import (
+    generate_courtyard,
+    generate_gate,
+    generate_pagoda,
+    generate_pavilion,
+    generate_temple_hall,
+)
 from east_asian_arch_gen.exporter import export_fbx, export_glb, save_blend
 from east_asian_arch_gen.geometry_utils import clear_scene
 from east_asian_arch_gen.lighting import (
@@ -37,7 +43,7 @@ def parse_args():
         argv = []
 
     p = argparse.ArgumentParser(description="Generate photorealistic East Asian architecture in Blender.")
-    p.add_argument("--archetype", choices=["pagoda", "temple_hall", "gate"], default="pagoda")
+    p.add_argument("--archetype", choices=["pagoda", "temple_hall", "gate", "pavilion", "courtyard"], default="pagoda")
     p.add_argument("--style", default="japanese")
     p.add_argument("--tiers", type=int, default=5)
     p.add_argument("--bays-x", type=int, default=5)
@@ -85,8 +91,28 @@ def main():
             pillar_segments=args.pillar_segments,
             seed=args.seed,
         )
-        hero_cam = ((18.5, -26.5, total_h * 0.54), (0.0, 0.0, total_h * 0.42), 34.0)
+        hero_cam = ((18.5, -26.5, total_h * 0.54), (0.0, 0.0, total_h * 0.46), 34.0)
         detail_cam = ((6.8, -8.5, 5.0), (1.5, -2.2, 5.4), 50.0)
+    elif args.archetype == "pavilion":
+        coll, total_h = generate_pavilion(
+            style_name=args.style,
+            tile_density=args.tile_density,
+            weathering=args.weathering,
+            pillar_segments=args.pillar_segments,
+            seed=args.seed,
+        )
+        hero_cam = ((10.5, -14.8, total_h * 0.46), (0.0, -0.4, total_h * 0.40), 35.0)
+        detail_cam = ((4.6, -6.4, 3.8), (0.6, -1.2, 4.0), 48.0)
+    elif args.archetype == "courtyard":
+        coll, total_h = generate_courtyard(
+            style_name=args.style,
+            tile_density=args.tile_density,
+            weathering=args.weathering,
+            pillar_segments=args.pillar_segments,
+            seed=args.seed,
+        )
+        hero_cam = ((18.5, -31.5, 9.8), (0.0, -1.5, 3.8), 32.0)
+        detail_cam = ((4.8, -14.5, 3.4), (0.0, 2.5, 4.8), 40.0)
     else:
         coll, total_h = generate_gate(
             style_name=args.style,

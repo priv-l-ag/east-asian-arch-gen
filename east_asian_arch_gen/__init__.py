@@ -13,7 +13,7 @@ bl_info = {
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 
-from .archetypes import generate_gate, generate_pagoda, generate_temple_hall
+from .archetypes import generate_courtyard, generate_gate, generate_pagoda, generate_pavilion, generate_temple_hall
 from .exporter import export_fbx, export_glb
 from .lighting import setup_ground_plane, setup_world_lighting
 
@@ -22,11 +22,13 @@ class EAARCH_Properties(bpy.types.PropertyGroup):
     archetype: EnumProperty(
         name="Archetype",
         items=[
-            ("PAGODA", "Pagoda", "Multi-tier traditional pagoda with sorin spire"),
-            ("TEMPLE_HALL", "Temple Hall", "Multi-bay temple or palace hall with hip roof"),
+            ("PAGODA", "Pagoda", "Multi-tier traditional pagoda with sorin spire and wind bells"),
+            ("TEMPLE_HALL", "Temple Hall", "Multi-bay temple or palace hall with irimoya/xieshan gables"),
+            ("PAVILION", "Garden Pavilion", "Square garden pavilion with bench seating, wind bells & stone lanterns"),
             ("GATE", "Gate", "Japanese Myojin Torii or Chinese Paifang gate"),
+            ("COURTYARD", "Temple Courtyard", "Full precinct: hall, gate, flagstone path, lanterns & tiled walls"),
         ],
-        default="PAGODA",
+        default="COURTYARD",
     )
     style: EnumProperty(
         name="Style",
@@ -80,6 +82,22 @@ class EAARCH_OT_Generate(bpy.types.Operator):
                 bays_x=p.bays_x,
                 bays_y=p.bays_y,
                 double_eave=p.double_eave,
+                tile_density=p.tile_density,
+                weathering=p.weathering,
+                pillar_segments=p.pillar_segments,
+                seed=p.seed,
+            )
+        elif p.archetype == "PAVILION":
+            generate_pavilion(
+                style_name=p.style,
+                tile_density=p.tile_density,
+                weathering=p.weathering,
+                pillar_segments=p.pillar_segments,
+                seed=p.seed,
+            )
+        elif p.archetype == "COURTYARD":
+            generate_courtyard(
+                style_name=p.style,
                 tile_density=p.tile_density,
                 weathering=p.weathering,
                 pillar_segments=p.pillar_segments,

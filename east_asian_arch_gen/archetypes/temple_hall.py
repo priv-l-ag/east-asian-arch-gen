@@ -218,6 +218,8 @@ def generate_temple_hall(
             prefix="Hall_UpperRoof",
             seed=seed + 51,
             tile_density=tile_density,
+            gable_style=True,
+            hanging_bells=True,
         )
     else:
         ridge_z = build_curved_roof(
@@ -232,6 +234,8 @@ def generate_temple_hall(
             prefix="Hall_Roof",
             seed=seed,
             tile_density=tile_density,
+            gable_style=True,
+            hanging_bells=True,
         )
 
     finalize_bmesh(bm_wood, "Hall_Timber_Structure", material=mat_wood, coll=coll, smooth=True, uv_scale=1.0)

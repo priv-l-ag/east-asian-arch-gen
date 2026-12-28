@@ -11,25 +11,42 @@ A **photorealistic procedural Chinese & Japanese architecture 3D mesh generator*
 | :---: | :---: |
 | ![Chinese Temple Hall](renders/temple_chinese_hero.png) | ![Japanese Torii Gate](renders/gate_japanese_torii.png) |
 
+| Full Japanese Temple Courtyard | Japanese Garden Pavilion |
+| :---: | :---: |
+| ![Japanese Temple Courtyard](renders/courtyard_japanese_hero.png) | ![Japanese Garden Pavilion](renders/pavilion_japanese_hero.png) |
+
 ## What Makes It Look Photorealistic
-- **True Concave Roof Math (*Sori* / *Juzhe*):** Parabolic/catenary roof sweeps with upturned corner eaves (*feiyan*), fascia boards, and exposed flying rafters (*taruki*).
-- **Instanced 3D Ceramic Roof Tiles:** Individual barrel cover tiles (*marugawara* / *tongwa*), concave pan tiles (*hiragawara* / *banwa*), and circular eave end-caps (*nokimaru* / *wadang*) placed along roof surface normals with deterministic micro-jitter and per-tile random color variation.
-- **Parametric *Dougong* / *Tokyō* Brackets:** Multi-tier beveled timber bracket clusters supporting every roof eave.
-- **3D Coursed Stone Foundations:** Battered Japanese *ishigaki* granite walls built from staggered beveled stone blocks, and Chinese *xumizuo* white marble terraces with lotus-capped balustrades and stairs.
-- **Blender 4.0+ Procedural PBR Shaders:** Aged *hinoki* cedar, cinnabar vermilion lacquer, smoked *ibushi-kawara* tiles, glossy glazed imperial gold/jade ceramic tiles, lime *shikkui* plaster, mossy granite, warm glowing *shoji* paper screens, and patina bronze/gold finials with Ambient Occlusion crevice darkening.
+- **True Concave Roof Math (*Sori* / *Juzhe*):** Parabolic/catenary roof sweeps with upturned corner eaves (*feiyan*), *irimoya*/*xieshan* gable hoods with bronze *gegyo* pendants, front *chidori-hafu* ornamental dormers, double-tier fanning rafters (*futaenoki*) with metallic end-caps, and hanging bronze wind bells (*fūtaku*/*fengling*).
+- **Instanced 3D Ceramic Roof Tiles:** Individual barrel cover tiles (*marugawara* / *tongwa*), concave pan tiles (*hiragawara* / *banwa*), crescent drip aprons (*nokihira*), sculpted 8-petal lotus eave end-caps (*nokimaru* / *wadang*), stacked ridge cap tiles, and imperial *zoushou* ridge figurines (Chinese styles).
+- **High-Poly Lathe Pillars & Carved Details:** 64-segment entasis pillars with astragal collar moldings and carved *soseki*/*zhuchu* stone plinths, hexagonal *kugikakushi* nail-head covers, carved *ranma* openwork transoms, and stepped *koshi-gumi* balcony brackets.
+- **Parametric *Dougong* / *Tokyō* Brackets:** Multi-tier curved boat-shaped *hijiki* bracket clusters supporting every roof eave.
+- **3D Coursed Stone Foundations & Courtyard Props:** Battered Japanese *ishigaki* granite walls, Chinese *xumizuo* white marble terraces with lotus-capped balustrades, carved hexagonal *tōrō* stone lanterns with glowing fireboxes, tiled courtyard enclosure walls, and staggered beveled granite *nobedan* flagstone paths.
+- **Blender 4.0+ Photogrammetry & Procedural PBR Shaders:** Real 2K CC0 Poly Haven (and Quixel Megascans compatible) maps with procedural fallback, Ambient Occlusion crevice darkening, and Nishita physical sky lighting.
 - **Clean Export:** `.glb` (glTF 2.0), `.fbx`, and `.blend`.
 
 ## Archetypes & Styles
 | Archetype | Details |
 | :--- | :--- |
-| **Pagoda** | 2–9 tiers, progressive taper, balconies & railings, *shoji*/lattice screens, curved 3D-tiled roofs, multi-ring *sōrin* spire |
-| **Temple / Palace Hall** | 3–9 bays wide, stone terrace & stairs, colonnade, painted frieze, single or double-eave curved hip roof |
+| **Temple Courtyard** | Full enclosed complex: 5-bay hall + *Torii*/gate + flagstone path + 4 glowing *tōrō* stone lanterns + tiled enclosure walls |
+| **Garden Pavilion** | Open square pavilion on stone plinths with railings, carved *tōrō* lanterns, curved tiled roof, bronze *sōrin* finial & corner wind bells |
+| **Pagoda** | 2–9 tiers, progressive taper, balconies & railings, *shoji*/lattice screens, curved 3D-tiled roofs, hanging wind bells, multi-ring *sōrin* spire |
+| **Temple / Palace Hall** | 3–9 bays wide, stone terrace & stairs, colonnade, painted frieze, single or double-eave curved hip roof with gable hoods & front dormer |
 | **Gate** | Japanese *Myōjin Torii* (battered pillars, curved *kasagi* lintel, gilded tablet) or Chinese *Paifang* gate |
 
 Built-in style presets: `japanese`, `japanese_shrine`, `chinese`, `chinese_jade`.
 
 ## Headless CLI Usage
 ```bash
+# Full Japanese Temple Courtyard
+blender --background --python scripts/generate.py -- \
+  --archetype courtyard --style japanese \
+  --render renders/courtyard_japanese_hero.png
+
+# Japanese Garden Pavilion with Stone Lanterns
+blender --background --python scripts/generate.py -- \
+  --archetype pavilion --style japanese \
+  --render renders/pavilion_japanese_hero.png
+
 # 5-tier Japanese Pagoda + close-up eave detail + GLB export
 blender --background --python scripts/generate.py -- \
   --archetype pagoda --style japanese --tiers 5 \

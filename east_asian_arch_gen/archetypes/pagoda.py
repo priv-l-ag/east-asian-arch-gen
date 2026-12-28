@@ -349,6 +349,7 @@ def generate_pagoda(
             prefix=f"Pagoda_T{t}_Roof",
             seed=seed + t * 37,
             tile_density=t_dens,
+            hanging_bells=True,
         )
 
         if is_top:

@@ -13,6 +13,7 @@ from mathutils import Euler, Matrix, Vector
 from .geometry_utils import (
     add_box_to_bm,
     add_cylinder_to_bm,
+    add_lathe_profile_to_bm,
     build_basis_matrix,
     create_instance,
     finalize_bmesh,
@@ -283,6 +284,7 @@ def build_curved_roof(
     seed: int = 100,
     tile_density: float = 1.0,
     gable_style: bool = False,
+    hanging_bells: bool = False,
 ) -> float:
     """Build a complete AAA-detail curved roof with deck, double-tier rafters + metallic caps,
     instanced 3D tiles, sculpted lotus end-caps, crescent drip aprons, and stacked hip-ridge tiles.
@@ -545,6 +547,46 @@ def build_curved_roof(
             bevel_segments=2,
         )
 
+        # Imperial zoushou ridge figurines seated along lower upturned corner hip ridge (Chinese styles)
+        if style.name.startswith("chinese") and len(pts) > 10:
+            bm_zoushou = bmesh.new()
+            for idx_z in (2, 4, 6, 8, 10):
+                zp = pts[idx_z]
+                zt = (pts[idx_z + 1] - pts[idx_z - 1]).normalized()
+                zside = zt.cross(up_world).normalized()
+                znorm = zside.cross(zt).normalized()
+                if znorm.z < 0:
+                    znorm = -znorm
+                base_z = zp + znorm * (ridge_h * 1.15)
+                z_yaw = math.atan2(zt.y, zt.x) - math.pi * 0.5
+                s_z = 0.085 if idx_z == 2 else 0.068
+                add_box_to_bm(bm_zoushou, (s_z * 1.1, s_z * 1.6, s_z * 1.2), (base_z.x, base_z.y, base_z.z), (0.0, 0.0, z_yaw), bevel=0.012)
+                add_cylinder_to_bm(bm_zoushou, s_z * 0.52, s_z * 0.25, s_z * 1.4, (base_z.x, base_z.y, base_z.z + s_z * 1.1), segments=10)
+            finalize_bmesh(bm_zoushou, f"{prefix}_Zoushou_{fidx}", material=mat_finial, coll=coll, smooth=True, uv_scale=2.0)
+
+    # 3b. Hanging bronze wind bells (fūtaku / fengling) beneath all 4 upturned corner eaves
+    if hanging_bells:
+        bm_bells = bmesh.new()
+        for fidx in range(4):
+            corner = eval_pt(1.0, 0.0, fidx)
+            bx, by, bz = corner.x, corner.y, corner.z - deck_thick - 0.02
+            # Suspension rod / chain
+            add_cylinder_to_bm(bm_bells, 0.012, 0.012, 0.22, (bx, by, bz - 0.11), segments=8)
+            # Flared bronze bell skirt (lathed)
+            bell_top = bz - 0.20
+            bell_prof = [
+                (0.085, bell_top - 0.22),
+                (0.072, bell_top - 0.14),
+                (0.056, bell_top - 0.06),
+                (0.042, bell_top),
+                (0.024, bell_top + 0.03),
+            ]
+            add_lathe_profile_to_bm(bm_bells, bell_prof, center=(bx, by, 0.0), segments=24, cap_ends=True)
+            # Clapper rod + flat diamond wind-catcher vane
+            add_cylinder_to_bm(bm_bells, 0.008, 0.008, 0.28, (bx, by, bell_top - 0.34), segments=8)
+            add_box_to_bm(bm_bells, (0.095, 0.010, 0.14), (bx, by, bell_top - 0.50), (0.0, 0.0, 0.78), bevel=0.004)
+        finalize_bmesh(bm_bells, f"{prefix}_WindBells", material=mat_finial, coll=coll, smooth=True, uv_scale=2.0)
+
     # 4. Main Horizontal Top Ridge (zhengji / o-mune) if hip roof
     ridge_z = z_eave + roof_height
     if ridge_half_x > 0.08:
@@ -587,5 +629,209 @@ def build_curved_roof(
             )
         finalize_bmesh(bm_finial, f"{prefix}_Finials", material=mat_finial, coll=coll, smooth=True, uv_scale=1.5)
 
+    # 5. True Irimoya / Xieshan Gable Ends & Front Chidori-Hafu Ornamental Dormer
+    if gable_style and ridge_half_x > 0.2:
+        _build_gable_ends(
+            ridge_half_x=ridge_half_x,
+            half_x=half_x,
+            half_y=half_y,
+            roof_height=roof_height,
+            z_eave=z_eave,
+            curvature=curv,
+            style=style,
+            mats=mats,
+            coll=coll,
+            prefix=prefix,
+        )
+        if ridge_half_x > 0.8:
+            _build_front_dormer(
+                half_y=half_y,
+                roof_height=roof_height,
+                z_eave=z_eave,
+                curvature=curv,
+                style=style,
+                mats=mats,
+                coll=coll,
+                prefix=prefix,
+            )
+
     finalize_bmesh(bm_ridges, f"{prefix}_Ridges", material=mat_ridge, coll=coll, smooth=True, uv_scale=1.2)
     return ridge_z
+
+
+def _build_gable_ends(
+    ridge_half_x: float,
+    half_x: float,
+    half_y: float,
+    roof_height: float,
+    z_eave: float,
+    curvature: float,
+    style: StylePreset,
+    mats: Dict[str, bpy.types.Material],
+    coll: bpy.types.Collection,
+    prefix: str,
+) -> None:
+    """Build recessed irimoya / xieshan triangular gable hoods with tiled caps, bargeboards & gegyo pendant."""
+    mat_wood = mats[style.wood_primary_material]
+    mat_wall = mats[style.wall_material]
+    mat_tile = mats[style.tile_material]
+    mat_finial = mats[style.finial_material]
+
+    bm_wood = bmesh.new()
+    bm_wall = bmesh.new()
+    bm_roof = bmesh.new()
+    bm_metal = bmesh.new()
+
+    exp = 1.0 + curvature * 1.45
+    gable_hy = half_y * 0.24
+    # Match the concave height of the main roof at |y| = gable_hy so bargeboards seat flush
+    v_edge = max(0.25, 1.0 - gable_hy / max(0.5, half_y))
+    z_top = z_eave + roof_height + 0.08
+    z_base = z_eave + roof_height * (v_edge ** exp) + 0.02
+    gable_h = max(0.45, z_top - z_base)
+    hood_depth = min(0.85, max(0.45, (half_x - ridge_half_x) * 0.28))
+
+    for sx in (-1.0, 1.0):
+        # Outer vertical gable face slightly beyond the ridge end, extending inward to bury cleanly in the hip roof
+        gx_out = sx * (ridge_half_x + 0.14)
+        gx_in = gx_out - sx * (hood_depth * 0.65)
+        # Triangular plaster/wood gable wall panel
+        v_bl = bm_wall.verts.new((gx_in, -gable_hy, z_base))
+        v_br = bm_wall.verts.new((gx_in, gable_hy, z_base))
+        v_pk = bm_wall.verts.new((gx_in, 0.0, z_top))
+        v_bl2 = bm_wall.verts.new((gx_out, -gable_hy, z_base))
+        v_br2 = bm_wall.verts.new((gx_out, gable_hy, z_base))
+        v_pk2 = bm_wall.verts.new((gx_out, 0.0, z_top))
+        bm_wall.faces.new((v_bl2, v_br2, v_pk2))
+        bm_wall.faces.new((v_br, v_bl, v_pk))
+        bm_wall.faces.new((v_bl, v_bl2, v_pk2, v_pk))
+        bm_wall.faces.new((v_br2, v_br, v_pk, v_pk2))
+        bm_wall.faces.new((v_bl, v_br, v_br2, v_bl2))
+
+        # Horizontal tie-beam (kōryō) & central king-post (tsuka)
+        add_box_to_bm(bm_wood, (0.16, gable_hy * 2.04, 0.14), (gx_out + sx * 0.02, 0.0, z_base + 0.07), bevel=0.012)
+        add_box_to_bm(bm_wood, (0.16, 0.14, gable_h * 0.90), (gx_out + sx * 0.02, 0.0, z_base + gable_h * 0.48), bevel=0.012)
+        # Decorative lattice struts inside gable triangle
+        for sy in (-0.42, 0.42):
+            add_box_to_bm(bm_wood, (0.12, 0.08, gable_h * 0.46), (gx_out + sx * 0.01, sy * gable_hy, z_base + gable_h * 0.28), bevel=0.008)
+
+        # Swept bargeboards (hafu-ita) & matching tiled gable hood cap along the concave slope
+        segs = 12
+        for side_y in (-1.0, 1.0):
+            for i in range(segs):
+                t0 = i / segs
+                t1 = (i + 1) / segs
+                y0 = side_y * gable_hy * 1.06 * t0
+                y1 = side_y * gable_hy * 1.06 * t1
+                v0 = max(0.0, 1.0 - (abs(y0) / max(0.5, half_y)))
+                v1 = max(0.0, 1.0 - (abs(y1) / max(0.5, half_y)))
+                z0 = z_eave + roof_height * (v0 ** exp) + 0.08
+                z1 = z_eave + roof_height * (v1 ** exp) + 0.08
+                ym, zm = 0.5 * (y0 + y1), 0.5 * (z0 + z1)
+                seg_len = math.hypot(y1 - y0, z1 - z0) * 1.12
+                ang = math.atan2(z1 - z0, y1 - y0)
+                # Wood bargeboard trimmed flush on outer face
+                add_box_to_bm(
+                    bm_wood,
+                    size=(0.22, seg_len, 0.18),
+                    center=(gx_out + sx * 0.10, ym, zm),
+                    rot_euler=(ang, 0.0, 0.0),
+                    bevel=0.014,
+                )
+                # Tiled gable hood slab bridging cleanly back into the main roof slope
+                add_box_to_bm(
+                    bm_roof,
+                    size=(hood_depth + 0.22, seg_len, 0.12),
+                    center=(gx_out - sx * (hood_depth * 0.34), ym, zm + 0.11),
+                    rot_euler=(ang, 0.0, 0.0),
+                    bevel=0.012,
+                )
+
+        # Sculpted metallic gegyo pendant ornament hanging at gable peak
+        px = gx_out + sx * 0.14
+        add_box_to_bm(bm_metal, (0.08, 0.28, 0.34), (px, 0.0, z_top - 0.28), bevel=0.016, bevel_segments=2)
+        add_cylinder_to_bm(bm_metal, 0.12, 0.03, 0.20, (px, 0.0, z_top - 0.52), segments=16)
+
+    finalize_bmesh(bm_wood, f"{prefix}_GableTimber", material=mat_wood, coll=coll, smooth=False, uv_scale=1.2)
+    finalize_bmesh(bm_wall, f"{prefix}_GablePanels", material=mat_wall, coll=coll, smooth=False, uv_scale=0.8)
+    finalize_bmesh(bm_roof, f"{prefix}_GableRoof", material=mat_tile, coll=coll, smooth=True, uv_scale=1.2)
+    finalize_bmesh(bm_metal, f"{prefix}_GableGegyo", material=mat_finial, coll=coll, smooth=True, uv_scale=2.0)
+
+
+def _build_front_dormer(
+    half_y: float,
+    roof_height: float,
+    z_eave: float,
+    curvature: float,
+    style: StylePreset,
+    mats: Dict[str, bpy.types.Material],
+    coll: bpy.types.Collection,
+    prefix: str,
+) -> None:
+    """Build a front chidori-hafu ornamental dormer gable centered on the front (-Y) roof slope."""
+    mat_wood = mats[style.wood_primary_material]
+    mat_wall = mats[style.wall_material]
+    mat_tile = mats[style.tile_material]
+    mat_finial = mats[style.finial_material]
+
+    bm_wood = bmesh.new()
+    bm_wall = bmesh.new()
+    bm_roof = bmesh.new()
+    bm_metal = bmesh.new()
+
+    dorm_w = min(3.4, half_y * 0.56)
+    dorm_hw = dorm_w * 0.5
+    dorm_h = min(1.55, roof_height * 0.42)
+    dorm_depth = 1.65
+
+    # Position on the mid-front slope cleanly above the main roof curve
+    exp = 1.0 + curvature * 1.45
+    v_pos = 0.40
+    y_front = -(1.0 - v_pos) * half_y - 0.35
+    z_base = z_eave + roof_height * (v_pos ** exp) + 0.16
+    z_peak = z_base + dorm_h
+
+    # Triangular plaster gable face
+    v0 = bm_wall.verts.new((-dorm_hw, y_front, z_base))
+    v1 = bm_wall.verts.new((dorm_hw, y_front, z_base))
+    v2 = bm_wall.verts.new((0.0, y_front, z_peak))
+    v0b = bm_wall.verts.new((-dorm_hw, y_front + dorm_depth, z_base))
+    v1b = bm_wall.verts.new((dorm_hw, y_front + dorm_depth, z_base))
+    v2b = bm_wall.verts.new((0.0, y_front + dorm_depth, z_peak))
+    bm_wall.faces.new((v0, v1, v2))
+    bm_wall.faces.new((v1b, v0b, v2b))
+    bm_wall.faces.new((v0, v0b, v1b, v1))
+
+    # Gable frame, king-post & fretwork bars
+    add_box_to_bm(bm_wood, (dorm_w * 1.06, 0.16, 0.15), (0.0, y_front - 0.04, z_base + 0.06), bevel=0.012)
+    add_box_to_bm(bm_wood, (0.14, 0.16, dorm_h * 0.90), (0.0, y_front - 0.04, z_base + dorm_h * 0.48), bevel=0.012)
+    for sx in (-0.42, 0.42):
+        add_box_to_bm(bm_wood, (0.08, 0.14, dorm_h * 0.46), (sx * dorm_hw, y_front - 0.03, z_base + dorm_h * 0.28), bevel=0.008)
+
+    # Curved mini-rooflet + sweeping bargeboards
+    segs = 12
+    for side_x in (-1.0, 1.0):
+        for i in range(segs):
+            t0, t1 = i / segs, (i + 1) / segs
+            x0 = side_x * dorm_hw * 1.18 * t0
+            x1 = side_x * dorm_hw * 1.18 * t1
+            z0 = z_peak - dorm_h * (t0 ** 1.16)
+            z1 = z_peak - dorm_h * (t1 ** 1.16)
+            xm, zm = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
+            seg_len = math.hypot(x1 - x0, z1 - z0) * 1.10
+            ang = math.atan2(z1 - z0, x1 - x0)
+            # Bargeboard
+            add_box_to_bm(bm_wood, (seg_len, 0.24, 0.20), (xm, y_front - 0.12, zm), (0.0, -ang, 0.0), bevel=0.014)
+            # Tiled rooflet slab extending back into main roof
+            add_box_to_bm(bm_roof, (seg_len, dorm_depth + 0.55, 0.14), (xm, y_front + dorm_depth * 0.42, zm + 0.14), (0.0, -ang, 0.0), bevel=0.015)
+
+    # Dormer main ridge & bronze gegyo pendant
+    add_box_to_bm(bm_roof, (0.24, dorm_depth + 0.65, 0.24), (0.0, y_front + dorm_depth * 0.40, z_peak + 0.22), bevel=0.02)
+    add_box_to_bm(bm_metal, (0.30, 0.10, 0.36), (0.0, y_front - 0.16, z_peak - 0.30), bevel=0.018, bevel_segments=2)
+    add_cylinder_to_bm(bm_metal, 0.13, 0.03, 0.20, (0.0, y_front - 0.16, z_peak - 0.56), segments=16)
+
+    finalize_bmesh(bm_wood, f"{prefix}_DormerTimber", material=mat_wood, coll=coll, smooth=False, uv_scale=1.2)
+    finalize_bmesh(bm_wall, f"{prefix}_DormerPanel", material=mat_wall, coll=coll, smooth=False, uv_scale=0.8)
+    finalize_bmesh(bm_roof, f"{prefix}_DormerRoof", material=mat_tile, coll=coll, smooth=True, uv_scale=1.2)
+    finalize_bmesh(bm_metal, f"{prefix}_DormerGegyo", material=mat_finial, coll=coll, smooth=True, uv_scale=2.0)
+
