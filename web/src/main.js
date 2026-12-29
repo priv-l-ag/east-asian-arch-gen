@@ -20,6 +20,7 @@ const el = {
   toolUndo: document.getElementById('tool-undo'),
   toolRedo: document.getElementById('tool-redo'),
   toolGrid: document.getElementById('tool-grid'),
+  toolAutoRoof: document.getElementById('tool-auto-roof'),
   selectLevel: document.getElementById('select-level'),
   paletteTabs: document.getElementById('palette-tabs'),
   paletteList: document.getElementById('palette-list'),
@@ -184,6 +185,7 @@ el.toolRotate.addEventListener('click', () => controller.rotateAction());
 el.toolUndo.addEventListener('click', () => controller.undo());
 el.toolRedo.addEventListener('click', () => controller.redo());
 el.toolGrid.addEventListener('click', () => controller.toggleGrid());
+el.toolAutoRoof.addEventListener('click', () => controller.autoRoofAll());
 
 el.selectLevel.addEventListener('change', () => controller.setActiveLevel(parseInt(el.selectLevel.value, 10)));
 el.blueprint.addEventListener('change', () => loadBlueprint(el.blueprint.value, true));

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { disposeGroup } from '../generators/utils.js';
-import { BLOCK_MAP, buildModularBlock } from './blocks.js';
+import { BLOCK_MAP, buildAutoRoofIsland, buildModularBlock } from './blocks.js';
 import { cellToWorld, edgeToRotY, getLayerY, GRID_U, HALF_U, makeBlockKey, worldToCell, worldToEdge } from './grid.js';
+
+const STRUCT_WALL_TYPES = new Set(['wall_solid', 'wall_window', 'wall_door', 'colonnade_open']);
 
 export class KitbashController {
   constructor({ scene, camera, canvas, onChange, onSelect, onToast }) {
@@ -15,6 +17,10 @@ export class KitbashController {
     this.root = new THREE.Group();
     this.root.name = 'KitbashAssembly';
     this.scene.add(this.root);
+
+    this.roofIslandGroup = new THREE.Group();
+    this.roofIslandGroup.name = 'AutoRoofIslands';
+    this.root.add(this.roofIslandGroup);
 
     // Subtle ground snap grid aligned so block centers sit inside grid squares
     const gridCells = 18;
@@ -122,6 +128,161 @@ export class KitbashController {
     this.ghostMatBlocked.dispose();
   }
 
+  _slotKeyFor(meta, gx, gz, level, edge) {
+    const keyLayer =
+      meta.id === 'roof_spire'
+        ? 'roof_spire'
+        : meta.id === 'roof_dormer'
+          ? 'roof_dormer'
+          : meta.layer;
+    return makeBlockKey(meta.slotType, gx, gz, level, edge, keyLayer);
+  }
+
+  _hasCoreAt(gx, gz, level) {
+    const key = makeBlockKey('cell', gx, gz, level, 0, 'structure');
+    const uid = this.slots.get(key);
+    if (!uid) return false;
+    const entry = this.blocks.get(uid);
+    return Boolean(entry && entry.type === 'hall_core');
+  }
+
+  _getCoreNeighbors(gx, gz, level) {
+    return {
+      n: this._hasCoreAt(gx, gz - 1, level),
+      s: this._hasCoreAt(gx, gz + 1, level),
+      e: this._hasCoreAt(gx + 1, gz, level),
+      w: this._hasCoreAt(gx - 1, gz, level),
+    };
+  }
+
+  _getEdgeNeighbors(gx, gz, level, edge) {
+    const e = ((edge % 4) + 4) % 4;
+    if (e === 0) return { left: this._hasCoreAt(gx - 1, gz, level), right: this._hasCoreAt(gx + 1, gz, level) };
+    if (e === 1) return { left: this._hasCoreAt(gx, gz + 1, level), right: this._hasCoreAt(gx, gz - 1, level) };
+    if (e === 2) return { left: this._hasCoreAt(gx + 1, gz, level), right: this._hasCoreAt(gx - 1, gz, level) };
+    return { left: this._hasCoreAt(gx, gz - 1, level), right: this._hasCoreAt(gx, gz + 1, level) };
+  }
+
+  _rebuildStructureEntry(entry) {
+    if (!this.styleCtx) return;
+    const parent = entry.group.parent;
+    this.root.remove(entry.group);
+    disposeGroup(entry.group);
+    const group = buildModularBlock(entry.type, {
+      ...this.styleCtx,
+      seed: 42 + entry.uid * 13,
+      neighbors: this._getCoreNeighbors(entry.gx, entry.gz, entry.level),
+      edgeNeighbors: this._getEdgeNeighbors(entry.gx, entry.gz, entry.level, entry.edge),
+    });
+    const meta = BLOCK_MAP[entry.type];
+    group.position.copy(cellToWorld(entry.gx, entry.gz, getLayerY(meta.layer, entry.level)));
+    group.rotation.set(0, entry.rot, 0);
+    group.visible = this.layerVisible[meta.layer] !== false;
+    entry.group = group;
+    if (parent || true) this.root.add(group);
+  }
+
+  _refreshNeighborsAround(level) {
+    for (const entry of this.blocks.values()) {
+      if (entry.level !== level) continue;
+      if (entry.type === 'hall_core' || STRUCT_WALL_TYPES.has(entry.type)) {
+        this._rebuildStructureEntry(entry);
+      }
+    }
+  }
+
+  _clearRoofIslands() {
+    while (this.roofIslandGroup.children.length > 0) {
+      const ch = this.roofIslandGroup.children.pop();
+      disposeGroup(ch);
+    }
+  }
+
+  /** Group all `roof_auto` blocks per level into 4-connected islands and rebuild seamless curved roofs. */
+  rebuildAutoRoofs() {
+    this._clearRoofIslands();
+    if (!this.styleCtx) return;
+
+    const roofByLevel = new Map();
+    const spiresByLevel = new Map();
+    const dormersByLevel = new Map();
+
+    for (const entry of this.blocks.values()) {
+      if (entry.type === 'roof_auto') {
+        if (!roofByLevel.has(entry.level)) roofByLevel.set(entry.level, []);
+        roofByLevel.get(entry.level).push(entry);
+      } else if (entry.type === 'roof_spire') {
+        if (!spiresByLevel.has(entry.level)) spiresByLevel.set(entry.level, new Set());
+        spiresByLevel.get(entry.level).add(`${entry.gx}:${entry.gz}`);
+      } else if (entry.type === 'roof_dormer') {
+        if (!dormersByLevel.has(entry.level)) dormersByLevel.set(entry.level, new Set());
+        dormersByLevel.get(entry.level).add(`${entry.gx}:${entry.gz}`);
+      }
+    }
+
+    let seedIdx = 0;
+    for (const [level, list] of roofByLevel.entries()) {
+      const cellMap = new Map(list.map((c) => [`${c.gx}:${c.gz}`, c]));
+      const visited = new Set();
+      const spires = spiresByLevel.get(level) || new Set();
+      const dormers = dormersByLevel.get(level) || new Set();
+
+      for (const start of list) {
+        const sKey = `${start.gx}:${start.gz}`;
+        if (visited.has(sKey)) continue;
+        const queue = [start];
+        const island = [];
+        visited.add(sKey);
+        let hasSpire = false;
+        let hasDormer = false;
+
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          island.push(cur);
+          const ck = `${cur.gx}:${cur.gz}`;
+          if (spires.has(ck)) hasSpire = true;
+          if (dormers.has(ck)) hasDormer = true;
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nk = `${cur.gx + dx}:${cur.gz + dz}`;
+            if (!visited.has(nk) && cellMap.has(nk)) {
+              visited.add(nk);
+              queue.push(cellMap.get(nk));
+            }
+          }
+        }
+
+        const roofMesh = buildAutoRoofIsland(island, {
+          ...this.styleCtx,
+          seed: 100 + level * 47 + seedIdx * 19,
+          hasSpire,
+          hasDormer,
+        });
+        roofMesh.position.y = getLayerY('roof', level);
+        this.roofIslandGroup.add(roofMesh);
+        seedIdx += 1;
+      }
+    }
+
+    this.roofIslandGroup.visible = this.layerVisible.roof !== false;
+  }
+
+  /** One-click Auto-Roof: place `roof_auto` on every exposed `hall_core` (no core directly above it). */
+  autoRoofAll() {
+    let added = 0;
+    this._pushUndo();
+    for (const entry of Array.from(this.blocks.values())) {
+      if (entry.type !== 'hall_core') continue;
+      if (this._hasCoreAt(entry.gx, entry.gz, entry.level + 1)) continue;
+      const rKey = makeBlockKey('cell', entry.gx, entry.gz, entry.level, 0, 'roof');
+      if (this.slots.has(rKey)) continue;
+      this.addBlock({ type: 'roof_auto', gx: entry.gx, gz: entry.gz, level: entry.level, rot: 0, edge: 0 }, false);
+      added += 1;
+    }
+    this.rebuildAutoRoofs();
+    this.onChange();
+    this.onToast(added > 0 ? `Auto-roofed ${added} bay${added > 1 ? 's' : ''}` : 'All exposed bays already roofed');
+  }
+
   _updateRay(e) {
     const rect = this.canvas.getBoundingClientRect();
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -161,6 +322,9 @@ export class KitbashController {
         entry.group.visible = this.layerVisible[layer];
       }
     }
+    if (layer === 'roof') {
+      this.roofIslandGroup.visible = this.layerVisible.roof;
+    }
     this.onChange();
   }
 
@@ -174,14 +338,27 @@ export class KitbashController {
   rebuildGhost() {
     this.clearGhost();
     if (!this.styleCtx || !BLOCK_MAP[this.activeBlockType]) return;
-    const preview = buildModularBlock(this.activeBlockType, this.styleCtx);
-    preview.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        obj.material = this.ghostMatValid;
-      }
-    });
+    let preview;
+    if (this.activeBlockType === 'roof_auto') {
+      preview = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(GRID_U * 0.96, 0.36, GRID_U * 0.96), this.ghostMatValid);
+      box.position.set(0, 0.18, 0);
+      preview.add(box);
+    } else if (this.activeBlockType === 'roof_spire') {
+      preview = new THREE.Group();
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.4, 12), this.ghostMatValid);
+      cone.position.set(0, 0.7, 0);
+      preview.add(cone);
+    } else {
+      preview = buildModularBlock(this.activeBlockType, this.styleCtx);
+      preview.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          obj.material = this.ghostMatValid;
+        }
+      });
+    }
     this.ghostGroup.add(preview);
   }
 
@@ -190,6 +367,23 @@ export class KitbashController {
     this.ghostGroup.traverse((obj) => {
       if (obj.isMesh) obj.material = mat;
     });
+  }
+
+  _findHitCore(e) {
+    this._updateRay(e);
+    const meshes = [];
+    for (const entry of this.blocks.values()) {
+      if (entry.type !== 'hall_core' || !entry.group.visible) continue;
+      entry.group.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.userData.__kitbashUid = entry.uid;
+          meshes.push(obj);
+        }
+      });
+    }
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    if (hits.length === 0) return null;
+    return this.blocks.get(hits[0].object.userData.__kitbashUid) || null;
   }
 
   handlePointerMove(e) {
@@ -201,27 +395,44 @@ export class KitbashController {
     if (!meta) return;
     if (this.ghostGroup.children.length === 0) this.rebuildGhost();
 
-    this._updateRay(e);
-    const snapY = getLayerY(meta.layer, this.activeLevel);
-    this.dragPlane.constant = -snapY;
-    const hitPt = new THREE.Vector3();
-    if (!this.raycaster.ray.intersectPlane(this.dragPlane, hitPt)) {
-      this.ghostGroup.visible = false;
-      return;
-    }
-
-    const { gx, gz } = worldToCell(hitPt.x, hitPt.z);
-    if (Math.abs(gx) > 8 || Math.abs(gz) > 8) {
-      this.ghostGroup.visible = false;
-      return;
-    }
-
+    let gx;
+    let gz;
+    let level = this.activeLevel;
+    let snapY = getLayerY(meta.layer, level);
     let edge = 0;
     let rot = this.ghostRotSteps * (Math.PI * 0.5);
-    if (meta.slotType === 'edge') {
-      const res = worldToEdge(hitPt.x, hitPt.z, gx, gz);
-      edge = res.edge;
-      rot = res.rot;
+
+    // Smart snapping: hovering a hall_core with roof_auto/roof_spire snaps directly to that story's roof!
+    if (meta.id === 'roof_auto' || meta.id === 'roof_spire') {
+      const hitCore = this._findHitCore(e);
+      if (hitCore) {
+        gx = hitCore.gx;
+        gz = hitCore.gz;
+        level = hitCore.level;
+        snapY = getLayerY('roof', level);
+      }
+    }
+
+    if (gx === undefined) {
+      this._updateRay(e);
+      this.dragPlane.constant = -snapY;
+      const hitPt = new THREE.Vector3();
+      if (!this.raycaster.ray.intersectPlane(this.dragPlane, hitPt)) {
+        this.ghostGroup.visible = false;
+        return;
+      }
+      const cell = worldToCell(hitPt.x, hitPt.z);
+      gx = cell.gx;
+      gz = cell.gz;
+      if (Math.abs(gx) > 8 || Math.abs(gz) > 8) {
+        this.ghostGroup.visible = false;
+        return;
+      }
+      if (meta.slotType === 'edge') {
+        const res = worldToEdge(hitPt.x, hitPt.z, gx, gz);
+        edge = res.edge;
+        rot = res.rot;
+      }
     }
 
     const worldPos = cellToWorld(gx, gz, snapY);
@@ -229,10 +440,10 @@ export class KitbashController {
     this.ghostGroup.rotation.set(0, rot, 0);
     this.ghostGroup.visible = true;
 
-    const slotKey = makeBlockKey(meta.slotType, gx, gz, this.activeLevel, edge, meta.layer);
+    const slotKey = this._slotKeyFor(meta, gx, gz, level, edge);
     const valid = !this.slots.has(slotKey);
     this._setGhostValid(valid);
-    this.hoverState = { type: meta.id, gx, gz, level: this.activeLevel, rot, edge, valid, slotKey };
+    this.hoverState = { type: meta.id, gx, gz, level, rot, edge, valid, slotKey };
   }
 
   _findHitBlock(e) {
@@ -261,7 +472,7 @@ export class KitbashController {
         return;
       }
       this._pushUndo();
-      this.addBlock(this.hoverState);
+      this.addBlock(this.hoverState, true);
       this.onChange();
       return;
     }
@@ -270,7 +481,7 @@ export class KitbashController {
     if (this.mode === 'erase') {
       if (!hit) return;
       this._pushUndo();
-      this.removeBlock(hit.uid);
+      this.removeBlock(hit.uid, true);
       this.onChange();
       return;
     }
@@ -323,10 +534,13 @@ export class KitbashController {
         entry.edge = nextEdge;
         entry.rot = edgeToRotY(nextEdge);
         this.slots.set(nextKey, entry.uid);
+        if (STRUCT_WALL_TYPES.has(entry.type)) {
+          this._rebuildStructureEntry(entry);
+        }
       } else {
         entry.rot = (entry.rot + Math.PI * 0.5) % (Math.PI * 2);
+        entry.group.rotation.y = entry.rot;
       }
-      entry.group.rotation.y = entry.rot;
       if (this.selectionBox) this.selectionBox.update();
       this.onChange();
       return;
@@ -342,18 +556,23 @@ export class KitbashController {
     this._pushUndo();
     const uid = this.selectedUid;
     this.clearSelection();
-    this.removeBlock(uid);
+    this.removeBlock(uid, true);
     this.onChange();
   }
 
-  addBlock({ type, gx, gz, level = 0, rot = 0, edge = 0 }) {
+  addBlock({ type, gx, gz, level = 0, rot = 0, edge = 0 }, refresh = true) {
     const meta = BLOCK_MAP[type];
     if (!meta || !this.styleCtx) return null;
-    const slotKey = makeBlockKey(meta.slotType, gx, gz, level, edge, meta.layer);
+    const slotKey = this._slotKeyFor(meta, gx, gz, level, edge);
     if (this.slots.has(slotKey)) return null;
 
     const uid = this.nextUid++;
-    const group = buildModularBlock(type, { ...this.styleCtx, seed: 42 + uid * 13 });
+    const group = buildModularBlock(type, {
+      ...this.styleCtx,
+      seed: 42 + uid * 13,
+      neighbors: this._getCoreNeighbors(gx, gz, level),
+      edgeNeighbors: this._getEdgeNeighbors(gx, gz, level, edge),
+    });
     const y = getLayerY(meta.layer, level);
     group.position.copy(cellToWorld(gx, gz, y));
     group.rotation.set(0, rot, 0);
@@ -363,10 +582,15 @@ export class KitbashController {
     const entry = { uid, type, gx, gz, level, rot, edge, slotKey, group };
     this.blocks.set(uid, entry);
     this.slots.set(slotKey, uid);
+
+    if (refresh) {
+      if (type === 'hall_core') this._refreshNeighborsAround(level);
+      if (type === 'roof_auto' || type === 'roof_spire' || type === 'roof_dormer') this.rebuildAutoRoofs();
+    }
     return entry;
   }
 
-  removeBlock(uid) {
+  removeBlock(uid, refresh = true) {
     const entry = this.blocks.get(uid);
     if (!entry) return;
     this.root.remove(entry.group);
@@ -374,11 +598,17 @@ export class KitbashController {
     this.blocks.delete(uid);
     this.slots.delete(entry.slotKey);
     if (this.selectedUid === uid) this.clearSelection();
+
+    if (refresh) {
+      if (entry.type === 'hall_core') this._refreshNeighborsAround(entry.level);
+      if (entry.type === 'roof_auto' || entry.type === 'roof_spire' || entry.type === 'roof_dormer') this.rebuildAutoRoofs();
+    }
   }
 
   clearAll(recordUndo = true) {
     if (recordUndo && this.blocks.size > 0) this._pushUndo();
     this.clearSelection();
+    this._clearRoofIslands();
     for (const entry of this.blocks.values()) {
       this.root.remove(entry.group);
       disposeGroup(entry.group);
@@ -403,22 +633,19 @@ export class KitbashController {
     if (recordUndo) this._pushUndo();
     this.clearAll(false);
     for (const item of entries || []) {
-      this.addBlock(item);
+      this.addBlock(item, false);
     }
+    const levels = new Set(Array.from(this.blocks.values()).map((b) => b.level));
+    for (const lvl of levels) this._refreshNeighborsAround(lvl);
+    this.rebuildAutoRoofs();
     this.onChange();
   }
 
   rebuildAllMeshes() {
     if (!this.styleCtx) return;
     const saved = this.serialize();
-    const prevSel = this.selectedUid;
-    this.clearAll(false);
-    for (const item of saved) {
-      this.addBlock(item);
-    }
+    this.loadEntries(saved, false);
     this.rebuildGhost();
-    if (prevSel !== null) this.clearSelection();
-    this.onChange();
   }
 
   _pushUndo() {
@@ -447,7 +674,7 @@ export class KitbashController {
     let tris = 0;
     let meshes = 0;
     this.root.traverse((obj) => {
-      if (!obj.isMesh || !obj.geometry || !obj.visible) return;
+      if (!obj.isMesh || !obj.geometry || !obj.visible || obj.userData.isHitProxy) return;
       meshes += 1;
       const count = obj.geometry.index
         ? obj.geometry.index.count / 3

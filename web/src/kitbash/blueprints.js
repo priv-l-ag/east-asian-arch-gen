@@ -26,7 +26,7 @@ function buildTempleHallBlueprint() {
     b.push({ type: 'foundation_balustrade', gx: 1, gz, level: 0, rot: P * 0.5, edge: 1 });
   }
 
-  // Structure cores (3×2)
+  // Structure cores (3×2) — outer pillars auto-inset inside terrace!
   for (let gx = -1; gx <= 1; gx++) {
     for (let gz = 0; gz <= 1; gz++) {
       b.push({ type: 'hall_core', gx, gz, level: 0, rot: 0, edge: 0 });
@@ -46,14 +46,12 @@ function buildTempleHallBlueprint() {
   b.push({ type: 'wall_window', gx: 1, gz: 1, level: 0, rot: P * 0.5, edge: 1 });
   b.push({ type: 'wall_solid', gx: 1, gz: 0, level: 0, rot: P * 0.5, edge: 1 });
 
-  // Modular roof layer (snaps flush on top of keta purlins!)
-  b.push({ type: 'roof_hip_corner', gx: -1, gz: 1, level: 0, rot: -P * 0.5, edge: 0 });
-  b.push({ type: 'roof_eave_straight', gx: 0, gz: 1, level: 0, rot: 0, edge: 0 });
-  b.push({ type: 'roof_hip_corner', gx: 1, gz: 1, level: 0, rot: 0, edge: 0 });
-
-  b.push({ type: 'roof_hip_corner', gx: -1, gz: 0, level: 0, rot: P, edge: 0 });
-  b.push({ type: 'roof_eave_straight', gx: 0, gz: 0, level: 0, rot: P, edge: 0 });
-  b.push({ type: 'roof_hip_corner', gx: 1, gz: 0, level: 0, rot: P * 0.5, edge: 0 });
+  // Seamless auto-merged 3×2 curved hip roof seated flush on keta purlins
+  for (let gx = -1; gx <= 1; gx++) {
+    for (let gz = 0; gz <= 1; gz++) {
+      b.push({ type: 'roof_auto', gx, gz, level: 0, rot: 0, edge: 0 });
+    }
+  }
 
   // Approach flagstones & flanking lanterns
   for (let gz = 2; gz <= 4; gz++) {
@@ -81,10 +79,12 @@ function buildPagodaBlueprint() {
         b.push({ type: 'balcony_rail', gx: 0, gz: 0, level: lvl, rot: e * P * 0.5, edge: e });
       }
     }
-    if (lvl === 2) {
-      b.push({ type: 'roof_pyramid_cap', gx: 0, gz: 0, level: lvl, rot: 0, edge: 0 });
-    }
+    // Every pagoda tier gets its own flush curved eave roof!
+    b.push({ type: 'roof_auto', gx: 0, gz: 0, level: lvl, rot: 0, edge: 0 });
   }
+  // Top bronze/gold sorin spire
+  b.push({ type: 'roof_spire', gx: 0, gz: 0, level: 2, rot: 0, edge: 0 });
+
   b.push({ type: 'flagstone_tile', gx: 0, gz: 2, level: 0, rot: 0, edge: 0 });
   b.push({ type: 'stone_lantern', gx: -1, gz: 1, level: 0, rot: 0, edge: 0 });
   b.push({ type: 'stone_lantern', gx: 1, gz: 1, level: 0, rot: 0, edge: 0 });
@@ -103,7 +103,8 @@ function buildPavilionBlueprint() {
     { type: 'balcony_rail', gx: 0, gz: 0, level: 0, rot: P * 0.5, edge: 1 },
     { type: 'balcony_rail', gx: 0, gz: 0, level: 0, rot: P, edge: 2 },
     { type: 'balcony_rail', gx: 0, gz: 0, level: 0, rot: -P * 0.5, edge: 3 },
-    { type: 'roof_pyramid_cap', gx: 0, gz: 0, level: 0, rot: 0, edge: 0 },
+    { type: 'roof_auto', gx: 0, gz: 0, level: 0, rot: 0, edge: 0 },
+    { type: 'roof_spire', gx: 0, gz: 0, level: 0, rot: 0, edge: 0 },
     { type: 'stone_lantern', gx: -1, gz: 1, level: 0, rot: 0, edge: 0 },
     { type: 'stone_lantern', gx: 1, gz: 1, level: 0, rot: 0, edge: 0 },
   ];
@@ -130,19 +131,17 @@ function buildShrineCourtyardBlueprint() {
   b.push({ type: 'stone_lantern', gx: -1, gz: 0, level: 0, rot: 0, edge: 0 });
   b.push({ type: 'stone_lantern', gx: 1, gz: 0, level: 0, rot: 0, edge: 0 });
 
-  // 3×1 Shrine Hall at back (gz = -1)
+  // 3×1 Shrine Hall at back (gz = -1) with seamless auto-merged hip roof flush on purlins
   for (let gx = -1; gx <= 1; gx++) {
     b.push({ type: 'foundation_block', gx, gz: -1, level: 0, rot: 0, edge: 0 });
     b.push({ type: 'hall_core', gx, gz: -1, level: 0, rot: 0, edge: 0 });
     b.push({ type: gx === 0 ? 'wall_door' : 'wall_window', gx, gz: -1, level: 0, rot: 0, edge: 0 });
     b.push({ type: 'wall_solid', gx, gz: -1, level: 0, rot: P, edge: 2 });
+    b.push({ type: 'roof_auto', gx, gz: -1, level: 0, rot: 0, edge: 0 });
   }
   b.push({ type: 'wall_solid', gx: -1, gz: -1, level: 0, rot: -P * 0.5, edge: 3 });
   b.push({ type: 'wall_solid', gx: 1, gz: -1, level: 0, rot: P * 0.5, edge: 1 });
   b.push({ type: 'foundation_stairs', gx: 0, gz: 0, level: 0, rot: 0, edge: 0 });
-  b.push({ type: 'roof_ridge_end', gx: -1, gz: -1, level: 0, rot: P, edge: 0 });
-  b.push({ type: 'roof_ridge_straight', gx: 0, gz: -1, level: 0, rot: 0, edge: 0 });
-  b.push({ type: 'roof_ridge_end', gx: 1, gz: -1, level: 0, rot: 0, edge: 0 });
   return b;
 }
 

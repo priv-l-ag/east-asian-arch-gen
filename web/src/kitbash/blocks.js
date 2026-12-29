@@ -11,6 +11,7 @@ import {
 } from '../generators/utils.js';
 import { buildStoneLantern } from '../generators/props.js';
 import { generateGate } from '../generators/archetypes.js';
+import { buildCurvedRoof } from '../generators/roof.js';
 import {
   evalEaveSlopeY,
   FOUND_H,
@@ -25,6 +26,7 @@ import {
   ROOF_Z_TOP,
   ROOF_Z_WALL,
   STORY_H,
+  WALL_INSET,
 } from './grid.js';
 
 export const BLOCK_CATEGORIES = [
@@ -41,20 +43,17 @@ export const BLOCK_CATALOG = [
   { id: 'foundation_balustrade', name: 'Stone Balustrade', category: 'foundation', slotType: 'edge', layer: 'foundation', defaultLevel: 0, hint: 'Snaps to terrace edge' },
 
   // Structure
-  { id: 'hall_core', name: 'Structural Bay', category: 'structure', slotType: 'cell', layer: 'structure', defaultLevel: 0, hint: 'Pillars + floor + ceiling' },
+  { id: 'hall_core', name: 'Structural Bay', category: 'structure', slotType: 'cell', layer: 'structure', defaultLevel: 0, hint: 'Inset pillars + floor + ceiling' },
   { id: 'wall_solid', name: 'Solid Wall Bay', category: 'structure', slotType: 'edge', layer: 'structure', defaultLevel: 0, hint: 'Wall + dougong + purlin' },
   { id: 'wall_window', name: 'Lattice Window', category: 'structure', slotType: 'edge', layer: 'structure', defaultLevel: 0, hint: 'Shoji/zhichuang + brackets' },
   { id: 'wall_door', name: 'Palace Door Bay', category: 'structure', slotType: 'edge', layer: 'structure', defaultLevel: 0, hint: '4-leaf geshan doors' },
   { id: 'colonnade_open', name: 'Open Colonnade', category: 'structure', slotType: 'edge', layer: 'structure', defaultLevel: 0, hint: 'Spandrels + brackets' },
   { id: 'balcony_rail', name: 'Balcony Railing', category: 'structure', slotType: 'edge', layer: 'structure', defaultLevel: 1, hint: 'Deck + posts + handrail' },
 
-  // Roofs
-  { id: 'roof_eave_straight', name: 'Straight Eave', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Snaps flush on purlin' },
-  { id: 'roof_hip_corner', name: 'Hip Corner 90°', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Swept ridge + wind bell' },
-  { id: 'roof_ridge_straight', name: 'Ridge Span', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Double slope + main ridge' },
-  { id: 'roof_ridge_end', name: 'Ridge End Cap', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Chiwen finial hip cap' },
-  { id: 'roof_dormer', name: 'Dormer Gable', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Chidori-hafu gable' },
-  { id: 'roof_pyramid_cap', name: 'Pyramid Spire', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: '4-sided roof + sorin' },
+  // Roofs (auto-merging seamless curved islands)
+  { id: 'roof_auto', name: 'Auto-Roof Tile', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Auto-merges ridges & tiles' },
+  { id: 'roof_dormer', name: 'Dormer Gable', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Chidori-hafu gable add-on' },
+  { id: 'roof_spire', name: 'Pagoda Spire', category: 'roof', slotType: 'cell', layer: 'roof', defaultLevel: 0, hint: 'Bronze/gold sorin spire' },
 
   // Props
   { id: 'courtyard_wall', name: 'Courtyard Wall', category: 'props', slotType: 'edge', layer: 'props', defaultLevel: 0, hint: 'Tiled perimeter wall' },
@@ -553,37 +552,45 @@ function addWindBell(group, bx, by, bz, matFinial) {
 }
 
 /** Shared structural header (architrave + painted frieze + dougong brackets + keta purlin top at y = STORY_H). */
-function addBayHeader(group, style, mats) {
+function addBayHeader(group, style, mats, effW = GRID_U, cx = 0, zWall = HALF_U - WALL_INSET) {
   const matWood = mats[style.woodPrimary];
   const matDark = mats.wood_dark_timber;
   const matGold = style.name.startsWith('chinese') ? mats.metal_gold_leaf : mats.metal_bronze_patina;
   const matFrieze = style.name.startsWith('chinese') ? mats.wood_painted_teal : matDark;
-  const z = HALF_U;
 
   // Architrave tie beam (2.56..2.84)
-  group.add(createBox(GRID_U, 0.28, 0.26, matWood, [0, 2.70, z]));
+  group.add(createBox(effW, 0.28, 0.26, matWood, [cx, 2.70, zWall]));
   // Painted frieze band (2.84..3.16)
-  group.add(createBox(GRID_U, 0.32, 0.22, matFrieze, [0, 3.00, z + 0.02]));
-  group.add(createBox(GRID_U, 0.032, 0.25, matGold, [0, 2.86, z + 0.02]));
-  group.add(createBox(GRID_U, 0.032, 0.25, matGold, [0, 3.14, z + 0.02]));
-  addRectTrim(group, 0, 3.00, z + 0.14, GRID_U * 0.68, 0.18, 0.022, 0.018, matGold, 'Z');
+  group.add(createBox(effW, 0.32, 0.22, matFrieze, [cx, 3.00, zWall + 0.02]));
+  group.add(createBox(effW, 0.032, 0.25, matGold, [cx, 2.86, zWall + 0.02]));
+  group.add(createBox(effW, 0.032, 0.25, matGold, [cx, 3.14, zWall + 0.02]));
+  addRectTrim(group, cx, 3.00, zWall + 0.14, Math.max(0.4, effW * 0.68), 0.18, 0.022, 0.018, matGold, 'Z');
 
   // 2 Dougong bracket clusters seated flush on top of frieze (3.16..3.66)
-  for (const bx of [-GRID_U * 0.28, GRID_U * 0.28]) {
+  for (const sx of [-1, 1]) {
     const brk = createBracketCluster(0.72, 0.68, 0.50, style.bracketLayers, matWood);
-    brk.position.set(bx, 3.16, z);
+    brk.position.set(cx + sx * effW * 0.28, 3.16, zWall);
     group.add(brk);
   }
 
   // Continuous timber keta purlin beam resting flush on brackets (3.66..3.80 = exact STORY_H!)
-  group.add(createBox(GRID_U + 0.04, 0.14, 0.26, matWood, [0, STORY_H - 0.07, z]));
+  group.add(createBox(effW + 0.04, 0.14, 0.26, matWood, [cx, STORY_H - 0.07, zWall]));
 }
 
 // ---------------- Public Modular Block Builder ----------------
 
 export function buildModularBlock(
   type,
-  { style, mats, tilePattern = 'traditional', tileDensity = 0.85, pillarSegments = 32, seed = 42 }
+  {
+    style,
+    mats,
+    tilePattern = 'traditional',
+    tileDensity = 0.85,
+    pillarSegments = 32,
+    seed = 42,
+    neighbors = { n: false, s: false, e: false, w: false },
+    edgeNeighbors = { left: false, right: false },
+  }
 ) {
   const group = new THREE.Group();
   group.userData.blockType = type;
@@ -597,6 +604,12 @@ export function buildModularBlock(
   const matRidge = mats[style.ridge];
   const matFinial = mats[style.finial];
   const matGold = style.name.startsWith('chinese') ? mats.metal_gold_leaf : mats.metal_bronze_patina;
+
+  const zWall = HALF_U - WALL_INSET;
+  const leftTrim = edgeNeighbors.left ? 0 : WALL_INSET;
+  const rightTrim = edgeNeighbors.right ? 0 : WALL_INSET;
+  const effW = Math.max(0.8, GRID_U - leftTrim - rightTrim);
+  const cxWall = (leftTrim - rightTrim) * 0.5;
 
   switch (type) {
     // 1. Terrace foundation block (GRID_U × FOUND_H × GRID_U)
@@ -653,75 +666,82 @@ export function buildModularBlock(
       break;
     }
 
-    // 4. Structural Bay (interior floor + 4 corner entasis pillars + top tie beams + dark ceiling)
+    // 4. Structural Bay (interior floor + 4 neighbor-aware inset entasis pillars + ceiling)
     case 'hall_core': {
-      const colR = 0.20;
+      const colR = 0.17;
       const colH = 2.84;
+      const xMin = neighbors.w ? -HALF_U : -(HALF_U - WALL_INSET);
+      const xMax = neighbors.e ? HALF_U : HALF_U - WALL_INSET;
+      const zMin = neighbors.n ? -HALF_U : -(HALF_U - WALL_INSET);
+      const zMax = neighbors.s ? HALF_U : HALF_U - WALL_INSET;
+      const spanX = xMax - xMin;
+      const spanZ = zMax - zMin;
+      const midX = (xMin + xMax) * 0.5;
+      const midZ = (zMin + zMax) * 0.5;
+
+      // Full floor slab matching terrace block
       group.add(createBox(GRID_U, 0.08, GRID_U, matDark, [0, 0.04, 0]));
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          const px = sx * HALF_U;
-          const pz = sz * HALF_U;
+      for (const px of [xMin, xMax]) {
+        for (const pz of [zMin, zMax]) {
           group.add(createPlinth({ colRadius: colR, height: 0.24, material: matStone, segments: pillarSegments, styleType: style.foundationType, pos: [px, 0.12, pz] }));
           group.add(createEntasisPillar({ radiusBottom: colR, radiusTop: colR * style.columnTaper, height: colH, material: matWood, segments: pillarSegments, pos: [px, colH * 0.5, pz] }));
         }
       }
-      // Subtle perimeter ceiling tie beams & recessed ceiling slab (strictly below STORY_H)
-      for (const s of [-1, 1]) {
-        group.add(createBox(GRID_U, 0.16, 0.18, matDark, [0, STORY_H - 0.24, s * HALF_U]));
-        group.add(createBox(0.18, 0.16, GRID_U, matDark, [s * HALF_U, STORY_H - 0.24, 0]));
+      // Recessed perimeter ceiling tie beams & ceiling slab strictly inside outer wall bounds
+      for (const pz of [zMin, zMax]) {
+        group.add(createBox(spanX, 0.16, 0.18, matDark, [midX, STORY_H - 0.24, pz]));
       }
-      group.add(createBox(GRID_U - 0.06, 0.12, GRID_U - 0.06, matDark, [0, STORY_H - 0.16, 0]));
+      for (const px of [xMin, xMax]) {
+        group.add(createBox(0.18, 0.16, spanZ, matDark, [px, STORY_H - 0.24, midZ]));
+      }
+      group.add(createBox(spanX - 0.04, 0.12, spanZ - 0.04, matDark, [midX, STORY_H - 0.16, midZ]));
       break;
     }
 
-    // 5. Solid Wall Bay (edge +Z)
+    // 5. Solid Wall Bay (edge +Z, inset & trimmed)
     case 'wall_solid': {
-      const z = HALF_U;
       const skH = 0.72;
-      group.add(createBox(GRID_U, 2.56, 0.18, matWall, [0, 1.28, z]));
-      group.add(createBox(GRID_U, skH, 0.24, matStone, [0, skH * 0.5, z + 0.02]));
-      group.add(createBox(GRID_U, 0.08, 0.28, matStone, [0, skH + 0.02, z + 0.04]));
-      addRectTrim(group, 0, 1.66, z + 0.095, GRID_U - 0.62, 1.48, 0.055, 0.04, matWood, 'Z');
-      addBayHeader(group, style, mats);
+      group.add(createBox(effW, 2.56, 0.18, matWall, [cxWall, 1.28, zWall]));
+      group.add(createBox(effW, skH, 0.24, matStone, [cxWall, skH * 0.5, zWall + 0.02]));
+      group.add(createBox(effW, 0.08, 0.28, matStone, [cxWall, skH + 0.02, zWall + 0.04]));
+      addRectTrim(group, cxWall, 1.66, zWall + 0.095, Math.max(0.4, effW - 0.62), 1.48, 0.055, 0.04, matWood, 'Z');
+      addBayHeader(group, style, mats, effW, cxWall, zWall);
       break;
     }
 
-    // 6. Lattice Window Bay (edge +Z)
+    // 6. Lattice Window Bay (edge +Z, inset & trimmed)
     case 'wall_window': {
-      const z = HALF_U;
       const skH = 0.72;
-      const winW = GRID_U * 0.62;
+      const winW = effW * 0.62;
       const winH = 1.48;
       const winY = skH + 0.20 + winH * 0.5;
-      group.add(createBox(GRID_U, 2.56, 0.16, matWall, [0, 1.28, z]));
-      group.add(createBox(GRID_U, skH, 0.24, matStone, [0, skH * 0.5, z + 0.02]));
-      group.add(createBox(GRID_U, 0.08, 0.28, matStone, [0, skH + 0.02, z + 0.04]));
+      group.add(createBox(effW, 2.56, 0.16, matWall, [cxWall, 1.28, zWall]));
+      group.add(createBox(effW, skH, 0.24, matStone, [cxWall, skH * 0.5, zWall + 0.02]));
+      group.add(createBox(effW, 0.08, 0.28, matStone, [cxWall, skH + 0.02, zWall + 0.04]));
       // Glowing window panel + lattice muntins
-      group.add(createBox(winW, winH, 0.04, matShoji, [0, winY, z + 0.085]));
-      addRectTrim(group, 0, winY, z + 0.11, winW, winH, 0.065, 0.065, matWood, 'Z');
+      group.add(createBox(winW, winH, 0.04, matShoji, [cxWall, winY, zWall + 0.085]));
+      addRectTrim(group, cxWall, winY, zWall + 0.11, winW, winH, 0.065, 0.065, matWood, 'Z');
       for (let mv = 1; mv < 4; mv++) {
-        group.add(createBox(0.032, winH, 0.048, matWood, [-winW * 0.5 + winW * (mv / 4), winY, z + 0.11]));
+        group.add(createBox(0.032, winH, 0.048, matWood, [cxWall - winW * 0.5 + winW * (mv / 4), winY, zWall + 0.11]));
       }
       for (let mh = 1; mh < 4; mh++) {
-        group.add(createBox(winW, 0.032, 0.048, matWood, [0, winY - winH * 0.5 + winH * (mh / 4), z + 0.11]));
+        group.add(createBox(winW, 0.032, 0.048, matWood, [cxWall, winY - winH * 0.5 + winH * (mh / 4), zWall + 0.11]));
       }
       const dLen = Math.min(winW, winH) * 0.56;
-      group.add(createBox(dLen, 0.030, 0.052, matWood, [0, winY, z + 0.115], [0, 0, Math.PI * 0.25]));
-      group.add(createBox(dLen, 0.030, 0.052, matWood, [0, winY, z + 0.115], [0, 0, -Math.PI * 0.25]));
-      addBayHeader(group, style, mats);
+      group.add(createBox(dLen, 0.030, 0.052, matWood, [cxWall, winY, zWall + 0.115], [0, 0, Math.PI * 0.25]));
+      group.add(createBox(dLen, 0.030, 0.052, matWood, [cxWall, winY, zWall + 0.115], [0, 0, -Math.PI * 0.25]));
+      addBayHeader(group, style, mats, effW, cxWall, zWall);
       break;
     }
 
-    // 7. 4-Leaf Carved Palace Door Bay (edge +Z)
+    // 7. 4-Leaf Carved Palace Door Bay (edge +Z, inset & trimmed)
     case 'wall_door': {
-      const z = HALF_U;
-      const bayW = GRID_U - 0.36;
+      const bayW = Math.max(1.0, effW - 0.36);
       // Side jamb posts connecting tightly into corner pillars
       for (const sx of [-1, 1]) {
-        group.add(createBox(0.20, 2.56, 0.22, matWood, [sx * (HALF_U - 0.09), 1.28, z]));
+        group.add(createBox(0.20, 2.56, 0.22, matWood, [cxWall + sx * (effW * 0.5 - 0.09), 1.28, zWall]));
       }
-      group.add(createBox(bayW + 0.12, 0.12, 0.24, matDark, [0, 0.06, z]));
+      group.add(createBox(bayW + 0.12, 0.12, 0.24, matDark, [cxWall, 0.06, zWall]));
       const doorBot = 0.12;
       const doorH = 2.18;
       const qbH = doorH * 0.30;
@@ -729,37 +749,36 @@ export function buildModularBlock(
       const sashH = doorH * 0.58;
       const leafW = bayW / 4;
       const sashY = doorBot + qbH + wtH + sashH * 0.5;
-      group.add(createBox(bayW - 0.08, sashH - 0.04, 0.03, matShoji, [0, sashY, z - 0.015]));
+      group.add(createBox(bayW - 0.08, sashH - 0.04, 0.03, matShoji, [cxWall, sashY, zWall - 0.015]));
       for (let li = 0; li < 4; li++) {
-        const lx = -bayW * 0.5 + (li + 0.5) * leafW;
+        const lx = cxWall - bayW * 0.5 + (li + 0.5) * leafW;
         const lw = leafW - 0.024;
         const qbY = doorBot + qbH * 0.5;
-        group.add(createBox(lw, qbH, 0.09, matWood, [lx, qbY, z]));
-        addRectTrim(group, lx, qbY, z + 0.052, lw * 0.68, qbH * 0.62, 0.02, 0.016, matGold, 'Z');
+        group.add(createBox(lw, qbH, 0.09, matWood, [lx, qbY, zWall]));
+        addRectTrim(group, lx, qbY, zWall + 0.052, lw * 0.68, qbH * 0.62, 0.02, 0.016, matGold, 'Z');
         const wtY = doorBot + qbH + wtH * 0.5;
-        group.add(createBox(lw, wtH, 0.10, matWood, [lx, wtY, z + 0.008]));
-        addRectTrim(group, lx, sashY, z + 0.03, lw - 0.02, sashH - 0.02, 0.038, 0.052, matWood, 'Z');
+        group.add(createBox(lw, wtH, 0.10, matWood, [lx, wtY, zWall + 0.008]));
+        addRectTrim(group, lx, sashY, zWall + 0.03, lw - 0.02, sashH - 0.02, 0.038, 0.052, matWood, 'Z');
         const dLen = Math.min(lw * 0.72, sashH * 0.36);
-        group.add(createBox(dLen, 0.020, 0.048, matWood, [lx, sashY, z + 0.036], [0, 0, Math.PI * 0.25]));
-        group.add(createBox(dLen, 0.020, 0.048, matWood, [lx, sashY, z + 0.036], [0, 0, -Math.PI * 0.25]));
+        group.add(createBox(dLen, 0.020, 0.048, matWood, [lx, sashY, zWall + 0.036], [0, 0, Math.PI * 0.25]));
+        group.add(createBox(dLen, 0.020, 0.048, matWood, [lx, sashY, zWall + 0.036], [0, 0, -Math.PI * 0.25]));
       }
       // Transom grille above doors
-      group.add(createBox(bayW + 0.06, 0.28, 0.16, matWall, [0, 2.44, z - 0.02]));
+      group.add(createBox(bayW + 0.06, 0.28, 0.16, matWall, [cxWall, 2.44, zWall - 0.02]));
       for (let ir = 0; ir < 7; ir++) {
-        group.add(createBox(0.028, 0.24, 0.05, matWood, [-bayW * 0.42 + bayW * 0.84 * (ir / 6), 2.44, z + 0.035]));
+        group.add(createBox(0.028, 0.24, 0.05, matWood, [cxWall - bayW * 0.42 + bayW * 0.84 * (ir / 6), 2.44, zWall + 0.035]));
       }
-      addBayHeader(group, style, mats);
+      addBayHeader(group, style, mats, effW, cxWall, zWall);
       break;
     }
 
-    // 8. Open Colonnade Bay (edge +Z)
+    // 8. Open Colonnade Bay (edge +Z, inset & trimmed)
     case 'colonnade_open': {
-      const z = HALF_U;
       for (const sx of [-1, 1]) {
-        group.add(createBox(0.32, 0.18, 0.12, matWood, [sx * (HALF_U - 0.36), 2.46, z]));
-        group.add(createBox(0.26, 0.035, 0.135, matGold, [sx * (HALF_U - 0.36), 2.49, z]));
+        group.add(createBox(0.32, 0.18, 0.12, matWood, [cxWall + sx * (effW * 0.5 - 0.30), 2.46, zWall]));
+        group.add(createBox(0.26, 0.035, 0.135, matGold, [cxWall + sx * (effW * 0.5 - 0.30), 2.49, zWall]));
       }
-      addBayHeader(group, style, mats);
+      addBayHeader(group, style, mats, effW, cxWall, zWall);
       break;
     }
 
@@ -776,143 +795,17 @@ export function buildModularBlock(
       break;
     }
 
-    // 10. Straight Roof Eave (cell, faces +Z, y = 0 at z = +HALF_U)
-    case 'roof_eave_straight': {
-      const evalFn = (u, v) => {
-        const x = (u - 0.5) * GRID_U;
-        const z = THREE.MathUtils.lerp(ROOF_Z_TIP, ROOF_Z_TOP, v);
-        return new THREE.Vector3(x, evalEaveSlopeY(z), z);
-      };
-      buildRoofPatch(group, {
-        evalFn,
-        xSpan: GRID_U,
-        slopeLen: Math.hypot(ROOF_Z_TIP - ROOF_Z_TOP, ROOF_TOP_RISE - ROOF_EAVE_DROP),
-        style,
-        mats,
-        tilePattern,
-        tileDensity,
-        seed,
-      });
+    // 10. Auto-Roof Tile (cell hitbox/proxy — actual seamless roof mesh built by buildAutoRoofIsland!)
+    case 'roof_auto': {
+      const hitMat = new THREE.MeshBasicMaterial({ color: 0x38c97a, transparent: true, opacity: 0.0, depthWrite: false });
+      const proxy = new THREE.Mesh(new THREE.BoxGeometry(GRID_U * 0.96, 0.55, GRID_U * 0.96), hitMat);
+      proxy.position.set(0, 0.28, 0);
+      proxy.userData.isHitProxy = true;
+      group.add(proxy);
       break;
     }
 
-    // 11. 90° Outer Hip Corner Roof (cell, faces +Z & +X)
-    case 'roof_hip_corner': {
-      const evalZ = (u, v) => {
-        const z = THREE.MathUtils.lerp(ROOF_Z_TIP, ROOF_Z_TOP, v);
-        const x = THREE.MathUtils.lerp(-HALF_U, z, u);
-        const corner = Math.pow(u, 2.6) * Math.pow(1 - v, 1.5);
-        const y = evalEaveSlopeY(z) + style.cornerUpturn * 0.45 * corner;
-        return new THREE.Vector3(x, y, z);
-      };
-      const evalX = (u, v) => {
-        const x = THREE.MathUtils.lerp(ROOF_Z_TIP, ROOF_Z_TOP, v);
-        const z = THREE.MathUtils.lerp(x, -HALF_U, u);
-        const corner = Math.pow(1 - u, 2.6) * Math.pow(1 - v, 1.5);
-        const y = evalEaveSlopeY(x) + style.cornerUpturn * 0.45 * corner;
-        return new THREE.Vector3(x, y, z);
-      };
-      const slopeLen = Math.hypot(ROOF_Z_TIP - ROOF_Z_TOP, ROOF_TOP_RISE - ROOF_EAVE_DROP);
-      buildRoofPatch(group, { evalFn: evalZ, xSpan: GRID_U + ROOF_OVERHANG * 0.5, slopeLen, style, mats, tilePattern, tileDensity, seed });
-      buildRoofPatch(group, { evalFn: evalX, xSpan: GRID_U + ROOF_OVERHANG * 0.5, slopeLen, style, mats, tilePattern, tileDensity, seed: seed + 17 });
-
-      // Swept corner hip ridge + bed flashing + upturned finial + hanging wind bell
-      const pts = [];
-      const bedPts = [];
-      for (let k = 0; k <= 16; k++) {
-        const v = k / 16;
-        const c = THREE.MathUtils.lerp(ROOF_Z_TIP, ROOF_Z_TOP, v);
-        const corner = Math.pow(1 - v, 1.5);
-        const y = evalEaveSlopeY(c) + style.cornerUpturn * 0.45 * corner;
-        pts.push(new THREE.Vector3(c, y + 0.14, c));
-        bedPts.push(new THREE.Vector3(c, y + 0.04, c));
-      }
-      group.add(enableShadow(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bedPts), 16, 0.18, 8, false), matRidge)));
-      group.add(enableShadow(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.13, 8, false), matRidge)));
-      const tip = pts[0];
-      group.add(createBox(0.22, 0.28, 0.30, matRidge, [tip.x, tip.y + 0.08, tip.z], [0.22, Math.PI * 0.25, 0]));
-      addWindBell(group, tip.x, tip.y - 0.16, tip.z, matFinial);
-      break;
-    }
-
-    // 12. Double-Sloped Ridge Span (cell, runs along X, z in [-HALF_U, +HALF_U])
-    case 'roof_ridge_straight': {
-      for (const sz of [-1, 1]) {
-        const evalFn = (u, v) => {
-          const x = sz > 0 ? (u - 0.5) * GRID_U : (0.5 - u) * GRID_U;
-          const z = sz * THREE.MathUtils.lerp(HALF_U, 0, v);
-          const y = THREE.MathUtils.lerp(ROOF_TOP_RISE, ROOF_PEAK_Y, Math.pow(v, 1.12));
-          return new THREE.Vector3(x, y, z);
-        };
-        buildRoofPatch(group, {
-          evalFn,
-          xSpan: GRID_U,
-          slopeLen: Math.hypot(HALF_U, ROOF_PEAK_Y - ROOF_TOP_RISE),
-          style,
-          mats,
-          tilePattern,
-          tileDensity,
-          seed: seed + (sz > 0 ? 3 : 9),
-          includeEndcaps: false,
-          includeRafters: false,
-        });
-      }
-      // Main ridge beam + crown cap
-      group.add(createBox(GRID_U + 0.04, 0.32, 0.26, matRidge, [0, ROOF_PEAK_Y + 0.12, 0]));
-      group.add(createBox(GRID_U + 0.06, 0.10, 0.32, matRidge, [0, ROOF_PEAK_Y + 0.30, 0]));
-      break;
-    }
-
-    // 13. Ridge End Cap with Imperial Chiwen Finial (cell, terminates toward +X)
-    case 'roof_ridge_end': {
-      for (const sz of [-1, 1]) {
-        const evalFn = (u, v) => {
-          const z = sz * THREE.MathUtils.lerp(HALF_U, 0, v);
-          const x = sz > 0 ? THREE.MathUtils.lerp(-HALF_U, HALF_U * (1 - v), u) : THREE.MathUtils.lerp(HALF_U * (1 - v), -HALF_U, u);
-          const y = THREE.MathUtils.lerp(ROOF_TOP_RISE, ROOF_PEAK_Y, Math.pow(v, 1.12));
-          return new THREE.Vector3(x, y, z);
-        };
-        buildRoofPatch(group, {
-          evalFn,
-          xSpan: GRID_U,
-          slopeLen: Math.hypot(HALF_U, ROOF_PEAK_Y - ROOF_TOP_RISE),
-          style,
-          mats,
-          tilePattern,
-          tileDensity,
-          seed: seed + (sz > 0 ? 5 : 13),
-          includeEndcaps: false,
-          includeRafters: false,
-        });
-      }
-      // End hip slope facing +X
-      const evalEnd = (u, v) => {
-        const x = THREE.MathUtils.lerp(HALF_U, 0, v);
-        const z = THREE.MathUtils.lerp(HALF_U * (1 - v), -HALF_U * (1 - v), u);
-        const y = THREE.MathUtils.lerp(ROOF_TOP_RISE, ROOF_PEAK_Y, Math.pow(v, 1.12));
-        return new THREE.Vector3(x, y, z);
-      };
-      buildRoofPatch(group, {
-        evalFn: evalEnd,
-        xSpan: GRID_U,
-        slopeLen: Math.hypot(HALF_U, ROOF_PEAK_Y - ROOF_TOP_RISE),
-        style,
-        mats,
-        tilePattern,
-        tileDensity,
-        seed: seed + 21,
-        includeEndcaps: false,
-        includeRafters: false,
-      });
-      // Half ridge beam + chiwen finial
-      group.add(createBox(HALF_U + 0.04, 0.32, 0.26, matRidge, [-HALF_U * 0.5, ROOF_PEAK_Y + 0.12, 0]));
-      group.add(createBox(HALF_U + 0.06, 0.10, 0.32, matRidge, [-HALF_U * 0.5, ROOF_PEAK_Y + 0.30, 0]));
-      group.add(createBox(0.28, 0.52, 0.34, matFinial, [0.02, ROOF_PEAK_Y + 0.32, 0]));
-      group.add(createLatheProfile([[0.12, 0], [0.08, 0.22], [0.03, 0.42]], matFinial, 14, [0.06, ROOF_PEAK_Y + 0.54, 0], [0, 0, -0.25]));
-      break;
-    }
-
-    // 14. Sealed Curved Chidori-Hafu Dormer Gable (cell, faces +Z)
+    // 11. Sealed Curved Chidori-Hafu Dormer Gable (cell, faces +Z)
     case 'roof_dormer': {
       const dW = GRID_U * 0.96;
       const dHW = dW * 0.5;
@@ -962,47 +855,13 @@ export function buildModularBlock(
       break;
     }
 
-    // 15. Complete 4-Sided Curved Pyramid Roof + Bronze/Gold Sorin Spire (cell)
-    case 'roof_pyramid_cap': {
-      const span = HALF_U + ROOF_OVERHANG;
-      const peakY = ROOF_PEAK_Y + 0.15;
-      const evalFace = (fidx) => (u, v) => {
-        const d = THREE.MathUtils.lerp(span, 0.02, v);
-        const s = THREE.MathUtils.lerp(-d, d, u);
-        const corner = Math.pow(Math.abs(u * 2 - 1), 2.5) * Math.pow(1 - v, 1.5);
-        const y = THREE.MathUtils.lerp(ROOF_EAVE_DROP, peakY, Math.pow(v, 1.42)) + style.cornerUpturn * 0.45 * corner;
-        if (fidx === 0) return new THREE.Vector3(s, y, d);
-        if (fidx === 1) return new THREE.Vector3(d, y, -s);
-        if (fidx === 2) return new THREE.Vector3(-s, y, -d);
-        return new THREE.Vector3(-d, y, s);
-      };
-      for (let f = 0; f < 4; f++) {
-        buildRoofPatch(group, {
-          evalFn: evalFace(f),
-          xSpan: span * 2,
-          slopeLen: Math.hypot(span, peakY - ROOF_EAVE_DROP),
-          style,
-          mats,
-          tilePattern,
-          tileDensity: tileDensity * 0.85,
-          seed: seed + f * 19,
-        });
-        const pts = [];
-        for (let k = 0; k <= 12; k++) {
-          const v = k / 12;
-          const p = evalFace(f)(1, v);
-          pts.push(p.clone().add(new THREE.Vector3(0, 0.10, 0)));
-        }
-        group.add(enableShadow(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.11, 8, false), matRidge)));
-        addWindBell(group, pts[0].x, pts[0].y - 0.18, pts[0].z, matFinial);
-      }
-      // Bronze/gold sorin finial spire
-      const spireProf = [[0.34, 0], [0.28, 0.18], [0.18, 0.36], [0.12, 0.56], [0.06, 1.55], [0.015, 2.05]];
-      group.add(createLatheProfile(spireProf, matFinial, 22, [0, peakY - 0.04, 0]));
-      for (let i = 0; i < 5; i++) {
-        const rr = 0.22 - i * 0.018;
-        group.add(createLatheProfile([[rr * 0.5, -0.02], [rr, 0], [rr * 0.5, 0.02]], matFinial, 18, [0, peakY + 0.62 + i * 0.16, 0]));
-      }
+    // 12. Pagoda / Pavilion Bronze/Gold Sorin Spire marker (auto-mounted onto roof peak by buildAutoRoofIsland)
+    case 'roof_spire': {
+      const hitMat = new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.0, depthWrite: false });
+      const proxy = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 0.75, 12), hitMat);
+      proxy.position.set(0, 0.5, 0);
+      proxy.userData.isHitProxy = true;
+      group.add(proxy);
       break;
     }
 
@@ -1055,3 +914,84 @@ export function buildModularBlock(
 
   return group;
 }
+
+/**
+ * Merge a 4-connected island of `roof_auto` cells into a single seamless curved roof
+ * whose underside rests flush on the story keta purlins (y = 0 at the wall line),
+ * with main ridge automatically running along the longer axis and extending to fit.
+ */
+export function buildAutoRoofIsland(
+  cells,
+  { style, mats, tilePattern = 'traditional', tileDensity = 0.85, seed = 100, hasSpire = false, hasDormer = false }
+) {
+  const wrapper = new THREE.Group();
+  if (!cells || cells.length === 0) return wrapper;
+
+  let minGx = Infinity;
+  let maxGx = -Infinity;
+  let minGz = Infinity;
+  let maxGz = -Infinity;
+  for (const c of cells) {
+    if (c.gx < minGx) minGx = c.gx;
+    if (c.gx > maxGx) maxGx = c.gx;
+    if (c.gz < minGz) minGz = c.gz;
+    if (c.gz > maxGz) maxGz = c.gz;
+  }
+
+  const wallHalfX = ((maxGx - minGx + 1) * GRID_U) * 0.5 - WALL_INSET;
+  const wallHalfZ = ((maxGz - minGz + 1) * GRID_U) * 0.5 - WALL_INSET;
+  const rotateY = wallHalfZ > wallHalfX;
+  const longHalf = Math.max(wallHalfX, wallHalfZ);
+  const shortHalf = Math.min(wallHalfX, wallHalfZ);
+  const isSquare = Math.abs(longHalf - shortHalf) < 0.05;
+
+  const overhang = 1.55;
+  const roofHeight = Math.max(1.85, shortHalf * 0.72 + 0.85);
+  const ridgeHalfX = isSquare ? 0.04 : Math.max(0.5, longHalf - shortHalf * 0.72);
+
+  // Solve yEave EXACTLY so the roof deck underside at shortHalf rests flush on keta purlin top (y = 0)
+  const vWall = 1.0 - shortHalf / (shortHalf + overhang);
+  const exp = 1.0 + style.roofCurvature * 1.45;
+  const ySlopeWall = roofHeight * Math.pow(Math.max(0, vWall), exp);
+  const yEave = 0.16 - ySlopeWall;
+
+  const built = buildCurvedRoof({
+    halfX: longHalf + overhang,
+    halfZ: shortHalf + overhang,
+    ridgeHalfX,
+    roofHeight,
+    yEave,
+    style,
+    mats,
+    seed,
+    tileDensity,
+    tilePattern,
+    gableStyle: hasDormer && !isSquare,
+    hangingBells: true,
+  });
+
+  if (rotateY) {
+    built.group.rotation.y = Math.PI * 0.5;
+  }
+  wrapper.add(built.group);
+
+  // Optional bronze/gold sorin finial spire (for pagodas & pavilions)
+  if (hasSpire) {
+    const matFinial = mats[style.finial];
+    const spireBaseY = built.ridgeY - 0.06;
+    const spireProf = [[0.34, 0], [0.28, 0.18], [0.18, 0.36], [0.12, 0.56], [0.06, 1.55], [0.015, 2.05]];
+    wrapper.add(createLatheProfile(spireProf, matFinial, 22, [0, spireBaseY, 0]));
+    for (let i = 0; i < 5; i++) {
+      const rr = 0.22 - i * 0.018;
+      wrapper.add(createLatheProfile([[rr * 0.5, -0.02], [rr, 0], [rr * 0.5, 0.02]], matFinial, 18, [0, spireBaseY + 0.62 + i * 0.16, 0]));
+    }
+  }
+
+  wrapper.position.set(
+    ((minGx + maxGx) * 0.5) * GRID_U,
+    0,
+    ((minGz + maxGz) * 0.5) * GRID_U
+  );
+  return wrapper;
+}
+
