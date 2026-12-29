@@ -162,12 +162,111 @@ export function buildCurvedRoof({
     group.add(enableShadow(cMesh));
   }
 
+  // Helper: true concave U-shaped curved pan trough (recessed water channel between barrel ribs)
+  const buildConcavePanGeo = (w, len) => {
+    const segs = 6;
+    const thick = 0.022;
+    const depth = 0.055;
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    const profile = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const x = (t - 0.5) * w;
+      const y = depth * Math.pow((t - 0.5) * 2, 2);
+      profile.push([x, y]);
+    }
+    const n = profile.length;
+    const pushVert = (x, y, z, u, v) => {
+      pos.push(x, y, z);
+      uvs.push(u, v);
+    };
+    const hz = len * 0.5;
+    // Top surface (0..2n-1)
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] + thick * 0.5, -hz, i / (n - 1), 0);
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] + thick * 0.5, hz, i / (n - 1), 1);
+    // Bottom surface (2n..4n-1)
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] - thick * 0.5, -hz, i / (n - 1), 0);
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] - thick * 0.5, hz, i / (n - 1), 1);
+    for (let i = 0; i < n - 1; i++) {
+      // Top (+Y normal)
+      idx.push(i, n + i, n + i + 1);
+      idx.push(i, n + i + 1, i + 1);
+      // Bottom (-Y normal)
+      idx.push(2 * n + i, 2 * n + i + 1, 3 * n + i + 1);
+      idx.push(2 * n + i, 3 * n + i + 1, 3 * n + i);
+      // Front edge (+Z)
+      idx.push(n + i, 3 * n + i, 3 * n + i + 1);
+      idx.push(n + i, 3 * n + i + 1, n + i + 1);
+      // Back edge (-Z)
+      idx.push(i, i + 1, 2 * n + i + 1);
+      idx.push(i, 2 * n + i + 1, 2 * n + i);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Helper: authentic Japanese Sangawara S-wave interlocking tile
+  const buildSangawaraGeo = (w, len) => {
+    const segs = 10;
+    const thick = 0.026;
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    const profile = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const x = (t - 0.5) * w;
+      // Broad concave trough on left (0..0.68), smooth rounded crest on right (0.68..1.0)
+      let y;
+      if (t < 0.68) {
+        const s = t / 0.68;
+        y = 0.048 * Math.pow((s - 0.5) * 2, 2);
+      } else {
+        const s = (t - 0.68) / 0.32;
+        y = 0.048 + 0.068 * Math.sin(s * Math.PI);
+      }
+      profile.push([x, y]);
+    }
+    const n = profile.length;
+    const hz = len * 0.5;
+    const pushVert = (x, y, z, u, v) => {
+      pos.push(x, y, z);
+      uvs.push(u, v);
+    };
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] + thick * 0.5, -hz, i / (n - 1), 0);
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] + thick * 0.5, hz, i / (n - 1), 1);
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] - thick * 0.5, -hz, i / (n - 1), 0);
+    for (let i = 0; i < n; i++) pushVert(profile[i][0], profile[i][1] - thick * 0.5, hz, i / (n - 1), 1);
+    for (let i = 0; i < n - 1; i++) {
+      idx.push(i, n + i, n + i + 1);
+      idx.push(i, n + i + 1, i + 1);
+      idx.push(2 * n + i, 2 * n + i + 1, 3 * n + i + 1);
+      idx.push(2 * n + i, 3 * n + i + 1, 3 * n + i);
+      idx.push(n + i, 3 * n + i, 3 * n + i + 1);
+      idx.push(n + i, 3 * n + i + 1, n + i + 1);
+      idx.push(i, i + 1, 2 * n + i + 1);
+      idx.push(i, 2 * n + i + 1, 2 * n + i);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
   // 3. Instanced 3D Ceramic Roof Tiles — FIXED column grid for razor-straight alignment
   const densityScale = 1.0 / Math.max(0.45, Math.min(1.6, tileDensity));
   const colSp = style.tileColSpacing * densityScale;
   const rowSp = style.tileRowSpacing * densityScale;
-  const jitterRad = (style.tileJitterDeg * 0.45 * Math.PI) / 180;
-  const jPos = style.tileJitterPos * 0.5;
+  const jitterRad = (style.tileJitterDeg * 0.35 * Math.PI) / 180;
+  const jPos = style.tileJitterPos * 0.4;
 
   const barrelMatrices = [];
   const panMatrices = [];
@@ -177,6 +276,7 @@ export function buildCurvedRoof({
 
   const basisMat = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
+  const lapQuat = new THREE.Quaternion();
   const jitEuler = new THREE.Euler();
   const jitQuat = new THREE.Quaternion();
   const baseTileColor = new THREE.Color(0xffffff);
@@ -188,6 +288,9 @@ export function buildCurvedRoof({
         : new THREE.Color('#707985');
 
   const isStaggered = tilePattern === 'fish_scale' || tilePattern === 'diamond';
+  const isSangawara = tilePattern === 'sangawara';
+  const overlapPitch = isSangawara ? 0.065 : tilePattern === 'traditional' || tilePattern === 'imperial_checker' ? 0.05 : 0.02;
+  lapQuat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), overlapPitch);
 
   for (let fidx = 0; fidx < 4; fidx++) {
     const baseSpan = evalPt(1, 0, fidx).distanceTo(evalPt(-1, 0, fidx));
@@ -222,13 +325,14 @@ export function buildCurvedRoof({
 
         basisMat.makeBasis(orthoX, normal, tanY);
         quat.setFromRotationMatrix(basisMat);
+        const capQuat = quat.clone();
         jitEuler.set(
           (rng() * 2 - 1) * jitterRad,
           (rng() * 2 - 1) * jitterRad * 0.5,
           (rng() * 2 - 1) * jitterRad
         );
         jitQuat.setFromEuler(jitEuler);
-        quat.multiply(jitQuat);
+        quat.multiply(lapQuat).multiply(jitQuat);
 
         const loc = p.clone().addScaledVector(normal, 0.024 + (rng() * 2 - 1) * jPos);
         dummy.position.copy(loc);
@@ -244,30 +348,30 @@ export function buildCurvedRoof({
           barrelColors.push(baseTileColor.clone().multiplyScalar(shade));
         }
 
-        // Pan tiles tucked tightly between adjacent aligned columns
-        if (!isStaggered) {
+        // True concave pan troughs tucked STRICTLY between adjacent barrel columns (never slicing end-caps!)
+        if (!isStaggered && !isSangawara) {
           const xPan = xOff + colSp * 0.5;
-          if (Math.abs(xPan) < halfSpan * 0.96) {
+          if (Math.abs(xPan) < halfSpan * 0.94) {
             const uPan = xPan / Math.max(0.01, halfSpan);
-            const pm = evalPt(uPan, v, fidx).addScaledVector(normal, 0.008);
+            const pm = evalPt(uPan, v, fidx).addScaledVector(normal, -0.010);
             dummy.position.copy(pm);
             dummy.quaternion.copy(quat);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
             panMatrices.push(dummy.matrix.clone());
             if (tilePattern === 'imperial_checker' && (Math.abs(ci + j) % 2 === 0)) {
-              panColors.push(brocadeAccent.clone().multiplyScalar(0.86 + rng() * 0.22));
+              panColors.push(brocadeAccent.clone().multiplyScalar(0.84 + rng() * 0.22));
             } else {
-              panColors.push(baseTileColor.clone().multiplyScalar(0.86 + rng() * 0.20));
+              panColors.push(baseTileColor.clone().multiplyScalar(0.84 + rng() * 0.20));
             }
           }
         }
 
-        // Lotus medallion eave end-cap along bottom row
-        if (j === 0) {
-          const capLoc = loc.clone().addScaledVector(tanY, -rowSp * 0.58);
+        // Unobstructed mitsudomoe/lotus medallion eave end-cap flush at the barrel mouth
+        if (j === 0 && !isSangawara) {
+          const capLoc = loc.clone().addScaledVector(tanY, -rowSp * 0.58).addScaledVector(normal, 0.008);
           dummy.position.copy(capLoc);
-          dummy.quaternion.copy(quat);
+          dummy.quaternion.copy(capQuat);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           endcapMatrices.push(dummy.matrix.clone());
@@ -278,7 +382,9 @@ export function buildCurvedRoof({
 
   // Select 3D tile geometry matching tilePattern
   let bGeo;
-  if (tilePattern === 'fish_scale') {
+  if (isSangawara) {
+    bGeo = buildSangawaraGeo(colSp * 1.05, rowSp * 1.16);
+  } else if (tilePattern === 'fish_scale') {
     bGeo = new THREE.CylinderGeometry(colSp * 0.52, colSp * 0.52, 0.048, 12);
     bGeo.scale(1.0, 1.0, 1.18);
   } else if (tilePattern === 'diamond') {
@@ -298,8 +404,8 @@ export function buildCurvedRoof({
     bGeo = new THREE.LatheGeometry(pts, 10);
     bGeo.rotateX(Math.PI * 0.5);
   } else {
-    // traditional or imperial_checker: extended continuous half-cylinder ribs
-    bGeo = new THREE.CylinderGeometry(colSp * 0.25, colSp * 0.23, rowSp * 1.18, 8, 1, false, 0, Math.PI);
+    // Authentic Hon-gawara tapered overlapping barrel tile (wider at upper lap, narrower at lower mouth)
+    bGeo = new THREE.CylinderGeometry(colSp * 0.245, colSp * 0.215, rowSp * 1.16, 10, 1, false, 0, Math.PI);
     bGeo.rotateZ(Math.PI * 0.5);
     bGeo.rotateY(Math.PI * 0.5);
   }
@@ -315,9 +421,9 @@ export function buildCurvedRoof({
     group.add(enableShadow(bMesh));
   }
 
-  // Pan tile geometry (extended width so zero gaps appear between ribs)
+  // Concave U-shaped pan trough geometry
   if (panMatrices.length > 0) {
-    const pGeo = new THREE.BoxGeometry(colSp * 0.92, 0.036, rowSp * 1.16);
+    const pGeo = buildConcavePanGeo(colSp * 0.68, rowSp * 1.16);
     const pMesh = new THREE.InstancedMesh(pGeo, matTile, panMatrices.length);
     for (let i = 0; i < panMatrices.length; i++) {
       pMesh.setMatrixAt(i, panMatrices[i]);
@@ -328,8 +434,8 @@ export function buildCurvedRoof({
     group.add(enableShadow(pMesh));
   }
 
-  // Embossed lotus medallion eave end-caps
-  const eGeo = new THREE.CylinderGeometry(colSp * 0.26, colSp * 0.26, 0.052, 16);
+  // Embossed mitsudomoe / lotus medallion eave end-caps
+  const eGeo = new THREE.CylinderGeometry(colSp * 0.245, colSp * 0.245, 0.048, 18);
   eGeo.rotateX(Math.PI * 0.5);
   if (endcapMatrices.length > 0) {
     const eMesh = new THREE.InstancedMesh(eGeo, matEndcap, endcapMatrices.length);

@@ -395,6 +395,96 @@ function createLotusMedallionTextures(baseHex = '#d89a2a', accentHex = '#9e6c16'
   return { cAlbedo, cBump };
 }
 
+function createMitsudomoeMedallionTextures(baseHex = '#6d7682', accentHex = '#2a2f35', size = 256) {
+  const cAlbedo = makeCanvas(size);
+  const cBump = makeCanvas(size);
+  const ctxA = cAlbedo.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const R = size * 0.48;
+
+  ctxA.fillStyle = accentHex;
+  ctxA.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#383838';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Outer sculpted rim
+  ctxA.strokeStyle = baseHex;
+  ctxA.lineWidth = 18;
+  ctxA.beginPath();
+  ctxA.arc(cx, cy, R * 0.88, 0, Math.PI * 2);
+  ctxA.stroke();
+  ctxB.strokeStyle = '#ffffff';
+  ctxB.lineWidth = 18;
+  ctxB.beginPath();
+  ctxB.arc(cx, cy, R * 0.88, 0, Math.PI * 2);
+  ctxB.stroke();
+
+  // Inner bead ring (16 raised pearl beads matching Photo 1)
+  for (let i = 0; i < 16; i++) {
+    const a = (Math.PI * 2 * i) / 16;
+    const bx = cx + Math.cos(a) * R * 0.70;
+    const by = cy + Math.sin(a) * R * 0.70;
+    ctxA.fillStyle = baseHex;
+    ctxA.beginPath();
+    ctxA.arc(bx, by, 6.2, 0, Math.PI * 2);
+    ctxA.fill();
+    ctxB.fillStyle = '#f2f2f2';
+    ctxB.beginPath();
+    ctxB.arc(bx, by, 6.2, 0, Math.PI * 2);
+    ctxB.fill();
+  }
+
+  // Thin inner ring framing the mitsudomoe
+  ctxA.strokeStyle = baseHex;
+  ctxA.lineWidth = 5;
+  ctxA.beginPath();
+  ctxA.arc(cx, cy, R * 0.54, 0, Math.PI * 2);
+  ctxA.stroke();
+  ctxB.strokeStyle = '#e0e0e0';
+  ctxB.lineWidth = 5;
+  ctxB.beginPath();
+  ctxB.arc(cx, cy, R * 0.54, 0, Math.PI * 2);
+  ctxB.stroke();
+
+  // Classic 3-comma mitsudomoe swirl
+  for (let i = 0; i < 3; i++) {
+    const a = (Math.PI * 2 * i) / 3;
+    ctxA.save();
+    ctxA.translate(cx, cy);
+    ctxA.rotate(a);
+    ctxA.fillStyle = baseHex;
+    ctxA.beginPath();
+    ctxA.arc(R * 0.24, 0, R * 0.17, 0, Math.PI * 2);
+    ctxA.fill();
+    ctxA.lineWidth = R * 0.16;
+    ctxA.strokeStyle = baseHex;
+    ctxA.lineCap = 'round';
+    ctxA.beginPath();
+    ctxA.arc(0, 0, R * 0.24, 0, Math.PI * 0.58);
+    ctxA.stroke();
+    ctxA.restore();
+
+    ctxB.save();
+    ctxB.translate(cx, cy);
+    ctxB.rotate(a);
+    ctxB.fillStyle = '#ffffff';
+    ctxB.beginPath();
+    ctxB.arc(R * 0.24, 0, R * 0.17, 0, Math.PI * 2);
+    ctxB.fill();
+    ctxB.lineWidth = R * 0.16;
+    ctxB.strokeStyle = '#ffffff';
+    ctxB.lineCap = 'round';
+    ctxB.beginPath();
+    ctxB.arc(0, 0, R * 0.24, 0, Math.PI * 0.58);
+    ctxB.stroke();
+    ctxB.restore();
+  }
+
+  return { cAlbedo, cBump };
+}
+
 export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0, tilePattern = 'traditional') {
   const textures = [];
   const track = (t) => {
@@ -543,10 +633,10 @@ export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0, til
       });
     })(),
     tile_endcap_ibushi: (() => {
-      const lm = createLotusMedallionTextures('#6d7682', '#2f343a', 256);
+      const lm = createMitsudomoeMedallionTextures('#727b87', '#272c32', 256);
       const map = track(configureTexture(lm.cAlbedo, { repeatX: 1, repeatY: 1 }));
       const bump = track(configureTexture(lm.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
-      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.045, roughness: 0.40, metalness: 0.28, clearcoat: 0.3 });
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.048, roughness: 0.40, metalness: 0.28, clearcoat: 0.3 });
     })(),
     tile_endcap_gold: (() => {
       const lm = createLotusMedallionTextures('#f0bd42', '#9e6814', 256);

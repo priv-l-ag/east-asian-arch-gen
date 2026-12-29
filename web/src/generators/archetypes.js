@@ -154,20 +154,20 @@ export function generateTempleHall({
   const addWainscotBay = (cx, cz, bayW, outSign, axis = 'Z', hasWindow = false) => {
     const skH = 0.78;
     if (axis === 'Z') {
-      group.add(createBox(bayW - 0.18, wallHeight - 0.16, 0.16, matWall, [cx, yFloor + wallHeight * 0.5, cz]));
-      group.add(createBox(bayW - 0.16, skH, 0.22, matStone, [cx, yFloor + skH * 0.5, cz + outSign * 0.02]));
-      group.add(createBox(bayW - 0.12, 0.09, 0.28, matStone, [cx, yFloor + skH + 0.03, cz + outSign * 0.06]));
-      group.add(createBox(bayW - 0.20, 0.08, 0.06, matWood, [cx, yFloor + skH + 0.11, cz + outSign * 0.085]));
+      group.add(createBox(bayW, wallHeight - 0.10, 0.16, matWall, [cx, yFloor + wallHeight * 0.5, cz]));
+      group.add(createBox(bayW, skH, 0.22, matStone, [cx, yFloor + skH * 0.5, cz + outSign * 0.02]));
+      group.add(createBox(bayW, 0.09, 0.28, matStone, [cx, yFloor + skH + 0.03, cz + outSign * 0.06]));
+      group.add(createBox(bayW, 0.08, 0.06, matWood, [cx, yFloor + skH + 0.11, cz + outSign * 0.085]));
       if (hasWindow) {
         addWindow(cx, yFloor + skH + 0.24 + 0.825, cz + outSign * 0.08, bayW * 0.62, 1.65, outSign, 'Z');
       } else {
         addRectTrim(group, cx, yFloor + skH + (wallHeight - skH - 0.30) * 0.5 + 0.06, cz + outSign * 0.085, bayW - 0.56, wallHeight - skH - 0.64, 0.055, 0.045, matWood, 'Z');
       }
     } else {
-      group.add(createBox(0.16, wallHeight - 0.16, bayW - 0.18, matWall, [cx, yFloor + wallHeight * 0.5, cz]));
-      group.add(createBox(0.22, skH, bayW - 0.16, matStone, [cx + outSign * 0.02, yFloor + skH * 0.5, cz]));
-      group.add(createBox(0.28, 0.09, bayW - 0.12, matStone, [cx + outSign * 0.06, yFloor + skH + 0.03, cz]));
-      group.add(createBox(0.06, 0.08, bayW - 0.20, matWood, [cx + outSign * 0.085, yFloor + skH + 0.11, cz]));
+      group.add(createBox(0.16, wallHeight - 0.10, bayW, matWall, [cx, yFloor + wallHeight * 0.5, cz]));
+      group.add(createBox(0.22, skH, bayW, matStone, [cx + outSign * 0.02, yFloor + skH * 0.5, cz]));
+      group.add(createBox(0.28, 0.09, bayW, matStone, [cx + outSign * 0.06, yFloor + skH + 0.03, cz]));
+      group.add(createBox(0.06, 0.08, bayW, matWood, [cx + outSign * 0.085, yFloor + skH + 0.11, cz]));
       if (hasWindow) {
         addWindow(cx + outSign * 0.08, yFloor + skH + 0.24 + 0.825, cz, bayW * 0.62, 1.65, outSign, 'X');
       } else {
@@ -178,12 +178,21 @@ export function generateTempleHall({
 
   // Front (+Z) & Back (-Z) facades
   const innerZ = hz - 0.55;
+  // Inner bay jamb posts + side return ties from outer colonnade to recessed facade
+  for (let ix = 0; ix <= baysX; ix++) {
+    const jx = -hx + ix * bayWidth;
+    group.add(createBox(0.28, wallHeight, 0.24, matWood, [jx, yFloor + wallHeight * 0.5, innerZ]));
+    group.add(createBox(0.26, 0.28, 0.60, matWood, [jx, yTop - 0.14, (hz + innerZ) * 0.5]));
+  }
+  // Continuous inner top header beam sealing the top of the recessed facade
+  group.add(createBox(wX + 0.28, 0.24, 0.24, matWood, [0, yTop - 0.12, innerZ]));
+
   for (let ix = 0; ix < baysX; ix++) {
     const cx = -hx + (ix + 0.5) * bayWidth;
     const isDoor = baysX >= 5 ? Math.abs(ix - Math.floor(baysX / 2)) <= 1 : ix === Math.floor(baysX / 2);
 
     if (isDoor) {
-      const bayW = bayWidth - 0.24;
+      const bayW = bayWidth - 0.16;
       group.add(createBox(bayW + 0.08, 0.12, 0.22, matDark, [cx, yFloor + 0.06, innerZ + 0.02]));
       const doorBot = yFloor + 0.12;
       const doorH = wallHeight * 0.84 - 0.12;
@@ -288,6 +297,13 @@ export function generateTempleHall({
 
   // Perimeter dougong brackets seated flush on top of the frieze beam
   placeBracketsPerimeter(group, hx, hz, yTop + 0.24, bayWidth * 0.5, style, matWood, 1.0);
+
+  // Continuous eave purlin beams (keta) resting directly on dougong brackets + solid attic/ceiling enclosure
+  for (const side of [-1, 1]) {
+    group.add(createBox(wX + 0.90, 0.22, 0.26, matDark, [0, yTop + 0.72, side * (hz + 0.14)]));
+    group.add(createBox(0.26, 0.22, wZ + 0.90, matDark, [side * (hx + 0.14), yTop + 0.72, 0]));
+  }
+  group.add(createBox(wX - 0.10, 1.10, wZ - 0.10, matDark, [0, yTop + 0.73, 0]));
 
   // Curved 3D-tiled hip roof seated solidly onto bracket tops
   const overhang = 2.15;
@@ -436,6 +452,7 @@ export function generatePagoda({
 
     const yEave = curY + floorH;
     placeBracketsPerimeter(group, hw, hw, yEave - 0.04, Math.max(1.0, w / 3.2), style, matWood, scale * 0.85);
+    group.add(createBox(w - 0.30, 0.80, w - 0.30, matDark, [0, yEave + 0.36, 0]));
     const roofH = (t === tiers - 1 ? 2.45 : 1.72) * scale;
     const overhang = 1.9 * Math.pow(0.92, t);
     const r = buildCurvedRoof({
@@ -809,6 +826,7 @@ export function generatePavilion({
     group.add(createBox(0.24, 0.26, w, matWood, [s * (hw - 0.18), yTop - 0.10, 0]));
   }
   placeBracketsPerimeter(group, hw - 0.18, hw - 0.18, yTop - 0.02, 2.0, style, matWood, 0.82);
+  group.add(createBox(w - 0.30, 0.80, w - 0.30, matDark, [0, yTop + 0.38, 0]));
 
   const roof = buildCurvedRoof({
     halfX: hw + 1.85,
