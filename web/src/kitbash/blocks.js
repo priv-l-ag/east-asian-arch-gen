@@ -805,53 +805,13 @@ export function buildModularBlock(
       break;
     }
 
-    // 11. Sealed Curved Chidori-Hafu Dormer Gable (cell, faces +Z)
+    // 11. Dormer Gable marker (triggers built-in curved chidori-hafu dormer inside buildAutoRoofIsland)
     case 'roof_dormer': {
-      const dW = GRID_U * 0.96;
-      const dHW = dW * 0.5;
-      const dH = 1.25;
-      const dDepth = 1.65;
-      const zFront = HALF_U + 0.35;
-      const yBaseD = evalEaveSlopeY(0.10);
-      const yPeakD = yBaseD + dH;
-
-      const dShape = new THREE.Shape();
-      dShape.moveTo(-dHW, yBaseD - 0.32);
-      for (let i = 6; i >= 0; i--) {
-        const t = i / 6;
-        dShape.lineTo(-dHW * t, yPeakD - dH * Math.pow(t, 1.16) - 0.02);
-      }
-      for (let i = 1; i <= 6; i++) {
-        const t = i / 6;
-        dShape.lineTo(dHW * t, yPeakD - dH * Math.pow(t, 1.16) - 0.02);
-      }
-      dShape.lineTo(dHW, yBaseD - 0.32);
-      dShape.closePath();
-      const dMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(dShape, { depth: dDepth, bevelEnabled: false }), matWall);
-      dMesh.position.set(0, 0, zFront - dDepth);
-      group.add(enableShadow(dMesh));
-
-      group.add(createBox(dW + 0.16, 0.16, 0.14, matWood, [0, yBaseD + 0.06, zFront + 0.07]));
-      group.add(createBox(0.14, dH * 0.92, 0.12, matWood, [0, yBaseD + dH * 0.46, zFront + 0.05]));
-      group.add(createBox(0.24, 0.30, 0.09, matFinial, [0, yPeakD - 0.18, zFront + 0.13]));
-      group.add(createBox(0.32, 0.28, dDepth + 0.48, matRidge, [0, yPeakD + 0.12, zFront - dDepth * 0.44]));
-
-      for (const sx of [-1, 1]) {
-        for (let i = 0; i < 6; i++) {
-          const t0 = i / 6;
-          const t1 = (i + 1) / 6;
-          const x0 = sx * dHW * 1.12 * t0;
-          const x1 = sx * dHW * 1.12 * t1;
-          const yy0 = yPeakD - dH * Math.pow(t0, 1.16);
-          const yy1 = yPeakD - dH * Math.pow(t1, 1.16);
-          const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.08;
-          const rotZ = sx * Math.atan2(yy1 - yy0, Math.abs(x1 - x0));
-          const cx = (x0 + x1) * 0.5;
-          const cy = (yy0 + yy1) * 0.5;
-          group.add(createBox(len, 0.18, 0.24, matWood, [cx, cy, zFront + 0.10], [0, 0, rotZ]));
-          group.add(createBox(len, 0.14, dDepth + 0.46, matTile, [cx, cy + 0.13, zFront - dDepth * 0.44], [0, 0, rotZ]));
-        }
-      }
+      const hitMat = new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.0, depthWrite: false });
+      const proxy = new THREE.Mesh(new THREE.BoxGeometry(GRID_U * 0.68, 0.72, GRID_U * 0.68), hitMat);
+      proxy.position.set(0, 0.45, 0);
+      proxy.userData.isHitProxy = true;
+      group.add(proxy);
       break;
     }
 
@@ -922,7 +882,7 @@ export function buildModularBlock(
  */
 export function buildAutoRoofIsland(
   cells,
-  { style, mats, tilePattern = 'traditional', tileDensity = 0.85, seed = 100, hasSpire = false, hasDormer = false }
+  { style, mats, tilePattern = 'traditional', tileDensity = 0.85, seed = 100, hasSpire = false, hasDormer = false, isLowerTier = false }
 ) {
   const wrapper = new THREE.Group();
   if (!cells || cells.length === 0) return wrapper;
@@ -946,14 +906,20 @@ export function buildAutoRoofIsland(
   const isSquare = Math.abs(longHalf - shortHalf) < 0.05;
 
   const overhang = 1.55;
-  const roofHeight = Math.max(1.85, shortHalf * 0.72 + 0.85);
+  const roofHeight = isLowerTier
+    ? Math.max(1.20, shortHalf * 0.45 + 0.52)
+    : Math.max(1.85, shortHalf * 0.72 + 0.85);
   const ridgeHalfX = isSquare ? 0.04 : Math.max(0.5, longHalf - shortHalf * 0.72);
 
   // Solve yEave EXACTLY so the roof deck underside at shortHalf rests flush on keta purlin top (y = 0)
   const vWall = 1.0 - shortHalf / (shortHalf + overhang);
   const exp = 1.0 + style.roofCurvature * 1.45;
   const ySlopeWall = roofHeight * Math.pow(Math.max(0, vWall), exp);
-  const yEave = 0.16 - ySlopeWall;
+  const yEave = (isLowerTier ? 0.02 : 0.16) - ySlopeWall;
+
+  const innerCutout = isLowerTier
+    ? { halfX: Math.max(0.2, longHalf - 0.06), halfZ: Math.max(0.2, shortHalf - 0.06) }
+    : null;
 
   const built = buildCurvedRoof({
     halfX: longHalf + overhang,
@@ -966,8 +932,9 @@ export function buildAutoRoofIsland(
     seed,
     tileDensity,
     tilePattern,
-    gableStyle: hasDormer && !isSquare,
+    gableStyle: !isLowerTier && hasDormer && !isSquare,
     hangingBells: true,
+    innerCutout,
   });
 
   if (rotateY) {
@@ -975,8 +942,8 @@ export function buildAutoRoofIsland(
   }
   wrapper.add(built.group);
 
-  // Optional bronze/gold sorin finial spire (for pagodas & pavilions)
-  if (hasSpire) {
+  // Optional bronze/gold sorin finial spire (suppressed on lower skirt roofs)
+  if (hasSpire && !isLowerTier) {
     const matFinial = mats[style.finial];
     const spireBaseY = built.ridgeY - 0.06;
     const spireProf = [[0.34, 0], [0.28, 0.18], [0.18, 0.36], [0.12, 0.56], [0.06, 1.55], [0.015, 2.05]];

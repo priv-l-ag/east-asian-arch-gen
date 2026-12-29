@@ -251,11 +251,13 @@ export class KitbashController {
           }
         }
 
+        const isLowerTier = island.some((c) => this._hasCoreAt(c.gx, c.gz, level + 1));
         const roofMesh = buildAutoRoofIsland(island, {
           ...this.styleCtx,
           seed: 100 + level * 47 + seedIdx * 19,
           hasSpire,
           hasDormer,
+          isLowerTier,
         });
         roofMesh.position.y = getLayerY('roof', level);
         this.roofIslandGroup.add(roofMesh);
@@ -349,6 +351,16 @@ export class KitbashController {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.4, 12), this.ghostMatValid);
       cone.position.set(0, 0.7, 0);
       preview.add(cone);
+    } else if (this.activeBlockType === 'roof_dormer') {
+      preview = new THREE.Group();
+      const tri = new THREE.Shape();
+      tri.moveTo(-GRID_U * 0.42, 0);
+      tri.lineTo(GRID_U * 0.42, 0);
+      tri.lineTo(0, 0.95);
+      tri.closePath();
+      const geo = new THREE.ExtrudeGeometry(tri, { depth: GRID_U * 0.55, bevelEnabled: false });
+      geo.translate(0, 0.15, -GRID_U * 0.275);
+      preview.add(new THREE.Mesh(geo, this.ghostMatValid));
     } else {
       preview = buildModularBlock(this.activeBlockType, this.styleCtx);
       preview.traverse((obj) => {
@@ -402,8 +414,8 @@ export class KitbashController {
     let edge = 0;
     let rot = this.ghostRotSteps * (Math.PI * 0.5);
 
-    // Smart snapping: hovering a hall_core with roof_auto/roof_spire snaps directly to that story's roof!
-    if (meta.id === 'roof_auto' || meta.id === 'roof_spire') {
+    // Smart snapping: hovering a hall_core with roof_auto/roof_spire/roof_dormer snaps directly to that story's roof!
+    if (meta.id === 'roof_auto' || meta.id === 'roof_spire' || meta.id === 'roof_dormer') {
       const hitCore = this._findHitCore(e);
       if (hitCore) {
         gx = hitCore.gx;
@@ -585,7 +597,7 @@ export class KitbashController {
 
     if (refresh) {
       if (type === 'hall_core') this._refreshNeighborsAround(level);
-      if (type === 'roof_auto' || type === 'roof_spire' || type === 'roof_dormer') this.rebuildAutoRoofs();
+      if (type === 'hall_core' || type === 'roof_auto' || type === 'roof_spire' || type === 'roof_dormer') this.rebuildAutoRoofs();
     }
     return entry;
   }
@@ -601,7 +613,7 @@ export class KitbashController {
 
     if (refresh) {
       if (entry.type === 'hall_core') this._refreshNeighborsAround(entry.level);
-      if (entry.type === 'roof_auto' || entry.type === 'roof_spire' || entry.type === 'roof_dormer') this.rebuildAutoRoofs();
+      if (entry.type === 'hall_core' || entry.type === 'roof_auto' || entry.type === 'roof_spire' || entry.type === 'roof_dormer') this.rebuildAutoRoofs();
     }
   }
 

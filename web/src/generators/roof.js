@@ -48,6 +48,7 @@ export function buildCurvedRoof({
   tilePattern = 'traditional',
   gableStyle = false,
   hangingBells = false,
+  innerCutout = null,
 }) {
   const group = new THREE.Group();
   const rng = makeRng(seed);
@@ -452,7 +453,7 @@ export function buildCurvedRoof({
   const dormerExp = 1.0 + curv * 1.45;
   const dormerW = Math.min(3.4, halfZ * 0.56);
   const dormerHW = dormerW * 0.5;
-  const dormerDepth = 1.95;
+  const dormerDepth = Math.max(1.95, halfZ * 0.65);
   const dormerVPos = 0.40;
   const dormerZFront = (1.0 - dormerVPos) * halfZ + 0.35;
 
@@ -520,13 +521,22 @@ export function buildCurvedRoof({
 
         const p = evalPt(u, v, fidx);
 
+        // Skip tiles inside upper story footprint on multi-story skirt roofs
+        if (
+          innerCutout &&
+          Math.abs(p.x) < innerCutout.halfX &&
+          Math.abs(p.z) < innerCutout.halfZ
+        ) {
+          continue;
+        }
+
         // Skip main-roof tiles inside the front chidori-hafu dormer footprint
         if (
           fidx === 0 &&
           hasDormer &&
-          Math.abs(p.x) < dormerHW * 0.96 &&
-          p.z < dormerZFront - 0.10 &&
-          p.z > dormerZFront - dormerDepth - 0.25
+          Math.abs(p.x) < dormerHW * 0.88 &&
+          p.z < dormerZFront - 0.14 &&
+          p.z > dormerZFront - dormerDepth * 0.65
         ) {
           continue;
         }
@@ -689,16 +699,26 @@ export function buildCurvedRoof({
     const bedPts = [];
     for (let k = 0; k <= 24; k++) {
       const basePt = evalPt(1.0, k / 24, fidx);
+      if (
+        innerCutout &&
+        Math.abs(basePt.x) < innerCutout.halfX &&
+        Math.abs(basePt.z) < innerCutout.halfZ
+      ) {
+        if (pts.length >= 2) break;
+      }
       pts.push(basePt.clone().add(new THREE.Vector3(0, ridgeH * 0.28, 0)));
       bedPts.push(basePt.clone().add(new THREE.Vector3(0, ridgeH * 0.10, 0)));
     }
-    const bedCurve = new THREE.CatmullRomCurve3(bedPts);
-    const bedGeo = new THREE.TubeGeometry(bedCurve, 24, ridgeW * 0.72, 8, false);
-    group.add(enableShadow(new THREE.Mesh(bedGeo, matRidge)));
-
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const tubeGeo = new THREE.TubeGeometry(curve, 24, ridgeW * 0.56, 8, false);
-    group.add(enableShadow(new THREE.Mesh(tubeGeo, matRidge)));
+    if (bedPts.length >= 2) {
+      const bedCurve = new THREE.CatmullRomCurve3(bedPts);
+      const bedGeo = new THREE.TubeGeometry(bedCurve, Math.max(8, bedPts.length), ridgeW * 0.72, 8, false);
+      group.add(enableShadow(new THREE.Mesh(bedGeo, matRidge)));
+    }
+    if (pts.length >= 2) {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const tubeGeo = new THREE.TubeGeometry(curve, Math.max(8, pts.length), ridgeW * 0.56, 8, false);
+      group.add(enableShadow(new THREE.Mesh(tubeGeo, matRidge)));
+    }
 
     const tip = pts[0].clone().add(new THREE.Vector3(0, ridgeH * 0.28, 0));
     group.add(
@@ -715,6 +735,7 @@ export function buildCurvedRoof({
     if (style.name.startsWith('chinese')) {
       for (const idxZ of [2, 4, 6, 8]) {
         const zp = pts[idxZ];
+        if (!zp) continue;
         const sz = idxZ === 2 ? 0.095 : 0.075;
         group.add(createBox(sz * 1.1, sz * 1.5, sz * 1.4, matFinial, [zp.x, zp.y + ridgeH * 0.65, zp.z]));
         group.add(createLatheProfile([[sz * 0.55, 0], [sz * 0.2, sz * 1.3]], matFinial, 10, [zp.x, zp.y + ridgeH * 1.2, zp.z]));
@@ -746,7 +767,7 @@ export function buildCurvedRoof({
 
   // 5. Main Horizontal Top Ridge + Finials
   const ridgeY = yEave + roofHeight;
-  if (ridgeHalfX > 0.08) {
+  if (ridgeHalfX > 0.08 && !innerCutout) {
     const mrW = ridgeW * 1.35;
     const mrH = ridgeH * 1.85;
     group.add(createBox(ridgeHalfX * 2.0 + mrW * 0.6, mrH, mrW, matRidge, [0, ridgeY + mrH * 0.36, 0]));
@@ -777,7 +798,7 @@ export function buildCurvedRoof({
     const dW = Math.min(3.4, halfZ * 0.56);
     const dHW = dW * 0.5;
     const dH = Math.min(1.55, roofHeight * 0.42);
-    const dDepth = 1.95;
+    const dDepth = dormerDepth;
     const vPos = 0.40;
     const zFront = (1.0 - vPos) * halfZ + 0.35;
     const yBaseD = yEave + roofHeight * Math.pow(vPos, exp) + 0.08;
