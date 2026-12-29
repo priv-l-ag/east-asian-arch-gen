@@ -867,7 +867,8 @@ def create_material_library(
         mats["stone_marble"] = _build_image_pbr_material(
             "stone_marble", marble_maps, uv_scale=(0.6, 0.6, 0.6),
             tint=(0.98, 0.95, 0.89), tint_factor=0.28, roughness_mult=0.85,
-            normal_strength=0.75, ao_factor=0.45, bump_strength=0.05,
+            normal_strength=0.95, ao_factor=0.52, bump_strength=0.09,
+            ground_grime=0.36, edge_wear=0.25, macro_breakup=0.24,
         )
         mats["stone_granite"] = _build_image_pbr_material(
             "stone_granite", marble_maps, uv_scale=(1.2, 1.2, 1.2),

@@ -96,67 +96,230 @@ def generate_temple_hall(
                 seed=seed + ix * 10 + iy,
             )
 
-    # Recessed inner sanctuary wall + glowing lattice doors on front (-Y)
+    # Recessed inner sanctuary wall + 4-leaf imperial geshan doors + carved zhichuang windows (zero blank walls)
+    bm_metal = bmesh.new()
+    bm_gold = bmesh.new()
+    gold_mat = mats["metal_gold_leaf"] if style.name.startswith("chinese") else mats["metal_bronze_patina"]
+
+    def _add_rect_trim(bm_target, cx: float, cy: float, cz: float, w: float, h: float, thick: float, depth: float, axis: str = 'Y'):
+        if axis == 'Y':
+            add_box_to_bm(bm_target, (w, depth, thick), (cx, cy, cz + h * 0.5), bevel=0.004, bevel_segments=1)
+            add_box_to_bm(bm_target, (w, depth, thick), (cx, cy, cz - h * 0.5), bevel=0.004, bevel_segments=1)
+            add_box_to_bm(bm_target, (thick, depth, h + thick), (cx - w * 0.5, cy, cz), bevel=0.004, bevel_segments=1)
+            add_box_to_bm(bm_target, (thick, depth, h + thick), (cx + w * 0.5, cy, cz), bevel=0.004, bevel_segments=1)
+        else:
+            add_box_to_bm(bm_target, (depth, w, thick), (cx, cy, cz + h * 0.5), bevel=0.004, bevel_segments=1)
+            add_box_to_bm(bm_target, (depth, w, thick), (cx, cy, cz - h * 0.5), bevel=0.004, bevel_segments=1)
+            add_box_to_bm(bm_target, (depth, thick, h + thick), (cx, cy - w * 0.5, cz), bevel=0.004, bevel_segments=1)
+            add_box_to_bm(bm_target, (depth, thick, h + thick), (cx, cy + w * 0.5, cz), bevel=0.004, bevel_segments=1)
+
+    def _add_zhichuang_window(cx: float, cy: float, cz: float, win_w: float, win_h: float, out_sign: float, axis: str = 'Y'):
+        if axis == 'Y':
+            # Glowing shoji backing pane recessed slightly inside outer muntins
+            add_box_to_bm(bm_shoji, (win_w, 0.03, win_h), (cx, cy - out_sign * 0.01, cz))
+            out_pos = cy + out_sign * 0.032
+            # Outer beveled timber frame
+            _add_rect_trim(bm_wood, cx, out_pos, cz, win_w, win_h, 0.068, 0.08, axis='Y')
+            # Grid muntins (in front of shoji)
+            for mv in range(1, 4):
+                mx = cx - win_w * 0.5 + win_w * (mv / 4.0)
+                add_box_to_bm(bm_wood, (0.034, 0.048, win_h), (mx, out_pos, cz), bevel=0.004, bevel_segments=1)
+            for mh in range(1, 4):
+                mz = cz - win_h * 0.5 + win_h * (mh / 4.0)
+                add_box_to_bm(bm_wood, (win_w, 0.048, 0.034), (cx, out_pos, mz), bevel=0.004, bevel_segments=1)
+            # Diagonal diamond linghua lattice crossbars centered in window
+            diag_len = min(win_w, win_h) * 0.58
+            for ang in (0.785, -0.785):
+                add_box_to_bm(bm_wood, (diag_len, 0.052, 0.032), (cx, out_pos + out_sign * 0.006, cz), (0.0, ang, 0.0), bevel=0.004, bevel_segments=1)
+            # Gold corner brackets
+            for sx_c in (-1.0, 1.0):
+                for sz_c in (-1.0, 1.0):
+                    add_box_to_bm(
+                        bm_gold, (0.11, 0.025, 0.11),
+                        (cx + sx_c * (win_w * 0.5 - 0.04), out_pos + out_sign * 0.032, cz + sz_c * (win_h * 0.5 - 0.04)),
+                        bevel=0.005, bevel_segments=1,
+                    )
+        else:
+            add_box_to_bm(bm_shoji, (0.03, win_w, win_h), (cx - out_sign * 0.01, cy, cz))
+            out_pos = cx + out_sign * 0.032
+            _add_rect_trim(bm_wood, out_pos, cy, cz, win_w, win_h, 0.068, 0.08, axis='X')
+            for mv in range(1, 4):
+                my = cy - win_w * 0.5 + win_w * (mv / 4.0)
+                add_box_to_bm(bm_wood, (0.048, 0.034, win_h), (out_pos, my, cz), bevel=0.004, bevel_segments=1)
+            for mh in range(1, 4):
+                mz = cz - win_h * 0.5 + win_h * (mh / 4.0)
+                add_box_to_bm(bm_wood, (0.048, win_w, 0.034), (out_pos, cy, mz), bevel=0.004, bevel_segments=1)
+            diag_len = min(win_w, win_h) * 0.58
+            for ang in (0.785, -0.785):
+                add_box_to_bm(bm_wood, (0.052, diag_len, 0.032), (out_pos + out_sign * 0.006, cy, cz), (ang, 0.0, 0.0), bevel=0.004, bevel_segments=1)
+            for sy_c in (-1.0, 1.0):
+                for sz_c in (-1.0, 1.0):
+                    add_box_to_bm(
+                        bm_gold, (0.025, 0.11, 0.11),
+                        (out_pos + out_sign * 0.032, cy + sy_c * (win_w * 0.5 - 0.04), cz + sz_c * (win_h * 0.5 - 0.04)),
+                        bevel=0.005, bevel_segments=1,
+                    )
+
+    def _add_wainscot_wall_bay(cx: float, cy: float, bay_w: float, out_sign: float, axis: str = 'Y', has_window: bool = False):
+        sk_h = 0.78
+        if axis == 'Y':
+            # Solid wall backing + carved stone kanqiang wainscot base + projecting sill ledge
+            add_box_to_bm(bm_wall, (bay_w - 0.18, 0.16, wall_height - 0.16), (cx, cy, z_floor + wall_height * 0.5), bevel=0.008, bevel_segments=2)
+            add_box_to_bm(bm_plinth, (bay_w - 0.16, 0.22, sk_h), (cx, cy + out_sign * 0.02, z_floor + sk_h * 0.5), bevel=0.015, bevel_segments=2)
+            add_box_to_bm(bm_plinth, (bay_w - 0.12, 0.28, 0.09), (cx, cy + out_sign * 0.06, z_floor + sk_h + 0.03), bevel=0.014, bevel_segments=2)
+            # Framed wall molding & dado rail
+            add_box_to_bm(bm_wood, (bay_w - 0.20, 0.06, 0.08), (cx, cy + out_sign * 0.085, z_floor + sk_h + 0.11), bevel=0.006)
+            if has_window:
+                win_w = bay_w * 0.62
+                win_h = 1.65
+                win_z = z_floor + sk_h + 0.24 + win_h * 0.5
+                _add_zhichuang_window(cx, cy + out_sign * 0.08, win_z, win_w, win_h, out_sign=out_sign, axis='Y')
+            else:
+                _add_rect_trim(bm_wood, cx, cy + out_sign * 0.085, z_floor + sk_h + (wall_height - sk_h - 0.30) * 0.5 + 0.06, bay_w - 0.56, wall_height - sk_h - 0.64, 0.055, 0.045, axis='Y')
+        else:
+            add_box_to_bm(bm_wall, (0.16, bay_w - 0.18, wall_height - 0.16), (cx, cy, z_floor + wall_height * 0.5), bevel=0.008, bevel_segments=2)
+            add_box_to_bm(bm_plinth, (0.22, bay_w - 0.16, sk_h), (cx + out_sign * 0.02, cy, z_floor + sk_h * 0.5), bevel=0.015, bevel_segments=2)
+            add_box_to_bm(bm_plinth, (0.28, bay_w - 0.12, 0.09), (cx + out_sign * 0.06, cy, z_floor + sk_h + 0.03), bevel=0.014, bevel_segments=2)
+            add_box_to_bm(bm_wood, (0.06, bay_w - 0.20, 0.08), (cx + out_sign * 0.085, cy, z_floor + sk_h + 0.11), bevel=0.006)
+            if has_window:
+                win_w = bay_w * 0.62
+                win_h = 1.65
+                win_z = z_floor + sk_h + 0.24 + win_h * 0.5
+                _add_zhichuang_window(cx + out_sign * 0.08, cy, win_z, win_w, win_h, out_sign=out_sign, axis='X')
+            else:
+                _add_rect_trim(bm_wood, cx + out_sign * 0.085, cy, z_floor + sk_h + (wall_height - sk_h - 0.30) * 0.5 + 0.06, bay_w - 0.56, wall_height - sk_h - 0.64, 0.055, 0.045, axis='X')
+
     inner_hx = hx - 0.15
     inner_hy = hy - 0.55
     for ix in range(bays_x):
         cx = -hx + (ix + 0.5) * bay_width
         is_door = (abs(ix - bays_x // 2) <= 1) if bays_x >= 5 else (ix == bays_x // 2)
 
-        # Front facade
+        # Front facade (-Y)
         if is_door:
-            # Lower carved door panel
-            kh = wall_height * 0.26
-            add_box_to_bm(bm_wood, (bay_width - 0.26, 0.10, kh), (cx, -inner_hy, z_floor + kh * 0.5), bevel=0.01, bevel_segments=2)
-            # Glowing shoji/lattice window pane (tucked slightly behind muntins)
-            sh_h = wall_height * 0.58
-            sh_z = z_floor + kh + sh_h * 0.5
-            add_box_to_bm(bm_shoji, (bay_width - 0.34, 0.03, sh_h), (cx, -inner_hy + 0.01, sh_z))
-            # Fine lattice muntins on the front (-Y) face
-            for mv in range(1, 5):
-                mx = cx - (bay_width - 0.34) * 0.5 + (bay_width - 0.34) * (mv / 5.0)
-                add_box_to_bm(bm_wood, (0.042, 0.055, sh_h), (mx, -inner_hy - 0.025, sh_z), bevel=0.004, bevel_segments=2)
-            for mh in range(1, 6):
-                mz = (z_floor + kh) + sh_h * (mh / 6.0)
-                add_box_to_bm(bm_wood, (bay_width - 0.32, 0.055, 0.036), (cx, -inner_hy - 0.025, mz), bevel=0.004, bevel_segments=2)
-            # Carved ranma openwork transom grille above door
-            t_bot = z_floor + kh + sh_h
+            bay_w = bay_width - 0.24
+            # Raised dark timber threshold beam
+            add_box_to_bm(bm_dark, (bay_w + 0.08, 0.22, 0.12), (cx, -inner_hy - 0.02, z_floor + 0.06), bevel=0.010)
+            door_bot = z_floor + 0.12
+            door_h = wall_height * 0.84 - 0.12
+            qunban_h = door_h * 0.30
+            waist_h = door_h * 0.12
+            sash_h = door_h * 0.58
+            leaf_w = bay_w / 4.0
+
+            # Glowing shoji backing pane strictly behind muntins
+            sash_z = door_bot + qunban_h + waist_h + sash_h * 0.5
+            add_box_to_bm(bm_shoji, (bay_w - 0.10, 0.03, sash_h - 0.04), (cx, -inner_hy + 0.015, sash_z))
+
+            # 4 distinct vertical geshan palace door leaves
+            for li in range(4):
+                lx = cx - bay_w * 0.5 + (li + 0.5) * leaf_w
+                lw = leaf_w - 0.028
+                # Lower solid carved wainscot panel (qunban) + gold inner frame + embossed boss stud
+                qb_z = door_bot + qunban_h * 0.5
+                add_box_to_bm(bm_wood, (lw, 0.095, qunban_h), (lx, -inner_hy - 0.005, qb_z), bevel=0.008, bevel_segments=2)
+                _add_rect_trim(bm_gold, lx, -inner_hy - 0.056, qb_z, lw * 0.70, qunban_h * 0.64, 0.022, 0.018, axis='Y')
+                add_box_to_bm(bm_metal, (0.065, 0.028, 0.065), (lx, -inner_hy - 0.062, qb_z), bevel=0.010, bevel_segments=2)
+                # Middle taohuan waist rail
+                wt_z = door_bot + qunban_h + waist_h * 0.5
+                add_box_to_bm(bm_wood, (lw, 0.105, waist_h), (lx, -inner_hy - 0.012, wt_z), bevel=0.008)
+                _add_rect_trim(bm_gold, lx, -inner_hy - 0.068, wt_z, lw * 0.72, waist_h * 0.50, 0.014, 0.014, axis='Y')
+                # Upper linghua lattice sash: outer stiles, grid muntins, & diagonal diamond crossbars
+                _add_rect_trim(bm_wood, lx, -inner_hy - 0.032, sash_z, lw - 0.02, sash_h - 0.02, 0.044, 0.058, axis='Y')
+                add_box_to_bm(bm_wood, (0.024, 0.048, sash_h - 0.04), (lx, -inner_hy - 0.032, sash_z), bevel=0.003, bevel_segments=1)
+                for mh in (1, 2, 3):
+                    mz = door_bot + qunban_h + waist_h + sash_h * (mh / 4.0)
+                    add_box_to_bm(bm_wood, (lw - 0.04, 0.048, 0.024), (lx, -inner_hy - 0.032, mz), bevel=0.003, bevel_segments=1)
+                # Diagonal linghua diamond crossbars
+                d_len = min(lw * 0.76, sash_h * 0.38)
+                for ang in (0.785, -0.785):
+                    add_box_to_bm(bm_wood, (d_len, 0.052, 0.022), (lx, -inner_hy - 0.038, sash_z), (0.0, ang, 0.0), bevel=0.003, bevel_segments=1)
+
+            # Carved hengpi / ranma openwork transom grille above door with gold accent bar
+            t_bot = door_bot + door_h
             t_h = (z_floor + wall_height) - t_bot
             if t_h > 0.04:
                 tz = t_bot + t_h * 0.5
                 add_box_to_bm(bm_wall, (bay_width - 0.16, 0.14, t_h), (cx, -inner_hy + 0.02, tz), bevel=0.006, bevel_segments=2)
                 rw = bay_width - 0.34
-                for ir in range(7):
-                    rx = cx - rw * 0.5 + rw * ((ir + 0.5) / 7.0)
-                    add_box_to_bm(bm_wood, (0.032, 0.055, t_h - 0.04), (rx, -inner_hy - 0.035, tz), bevel=0.003, bevel_segments=2)
-                add_box_to_bm(bm_wood, (rw, 0.055, 0.030), (cx, -inner_hy - 0.035, tz), bevel=0.003, bevel_segments=2)
+                for ir in range(9):
+                    rx = cx - rw * 0.5 + rw * ((ir + 0.5) / 9.0)
+                    add_box_to_bm(bm_wood, (0.028, 0.055, t_h - 0.04), (rx, -inner_hy - 0.035, tz), bevel=0.003, bevel_segments=1)
+                add_box_to_bm(bm_gold, (rw, 0.062, 0.028), (cx, -inner_hy - 0.040, tz), bevel=0.004, bevel_segments=1)
         else:
-            add_box_to_bm(bm_wall, (bay_width - 0.22, 0.16, wall_height - 0.20), (cx, -inner_hy, z_floor + wall_height * 0.5), bevel=0.008, bevel_segments=2)
+            # Outer front bays: stone kanqiang wainscot + carved zhichuang palace window
+            _add_wainscot_wall_bay(cx, -inner_hy, bay_width, out_sign=-1.0, axis='Y', has_window=True)
 
-        # Back wall solid
-        add_box_to_bm(bm_wall, (bay_width - 0.18, 0.18, wall_height - 0.12), (cx, hy - 0.05, z_floor + wall_height * 0.5), bevel=0.008)
+        # Back wall (+Y): wainscot + recessed panel frame (no flat blank slab)
+        _add_wainscot_wall_bay(cx, hy - 0.05, bay_width, out_sign=1.0, axis='Y', has_window=False)
 
-    # Left and Right side walls
+    # Left (-X) and Right (+X) side walls: stone kanqiang wainscot + carved zhichuang window on middle bay(s)
     for side in (-1.0, 1.0):
-        add_box_to_bm(bm_wall, (0.18, w_y - 0.20, wall_height - 0.12), (side * hx, 0.0, z_floor + wall_height * 0.5), bevel=0.008)
+        for iy in range(bays_y):
+            cy = -hy + (iy + 0.5) * bay_width
+            is_mid = (0 < iy < bays_y - 1) if bays_y >= 3 else True
+            _add_wainscot_wall_bay(side * hx, cy, bay_width, out_sign=side, axis='X', has_window=is_mid)
 
-    # Architrave / lintel ring beams + metallic kugikakushi nail covers at column joints
-    bm_metal = bmesh.new()
+    # Architrave / lintel ring beams, carved quesi spandrel brackets & metallic kugikakushi nail covers
     for side in (-1.0, 1.0):
         add_box_to_bm(bm_wood, (w_x + 0.48, 0.30, 0.32), (0.0, side * hy, z_top - 0.14), bevel=0.015, bevel_segments=2)
         add_box_to_bm(bm_wood, (0.30, w_y + 0.48, 0.32), (side * hx, 0.0, z_top - 0.14), bevel=0.015, bevel_segments=2)
+
+    # Stepped carved quesi openwork spandrel brackets under front & side architrave beams
+    for ix in range(bays_x):
+        cx = -hx + (ix + 0.5) * bay_width
+        for sx_q in (-1.0, 1.0):
+            qx = cx + sx_q * (bay_width * 0.5 - 0.36)
+            for sy in (-1.0, 1.0):
+                add_box_to_bm(bm_wood, (0.34, 0.12, 0.18), (qx, sy * hy, z_top - 0.38), bevel=0.010)
+                add_box_to_bm(bm_gold, (0.28, 0.135, 0.036), (qx, sy * hy, z_top - 0.35), bevel=0.005)
+    for iy in range(bays_y):
+        cy = -hy + (iy + 0.5) * bay_width
+        for sy_q in (-1.0, 1.0):
+            qy = cy + sy_q * (bay_width * 0.5 - 0.36)
+            for sx in (-1.0, 1.0):
+                add_box_to_bm(bm_wood, (0.12, 0.34, 0.18), (sx * hx, qy, z_top - 0.38), bevel=0.010)
+                add_box_to_bm(bm_gold, (0.135, 0.28, 0.036), (sx * hx, qy, z_top - 0.35), bevel=0.005)
+
     for ix in range(bays_x + 1):
         kx = -hx + ix * bay_width
         add_box_to_bm(bm_metal, (0.11, 0.04, 0.11), (kx, -hy - 0.16, z_top - 0.14), bevel=0.015, bevel_segments=2)
     finalize_bmesh(bm_metal, "Hall_Metal_Fittings", material=mats[style.finial_material], coll=coll, smooth=True, uv_scale=2.0)
 
-    # Painted frieze beam under brackets (distinctive Chinese imperial detail)
+    # Painted frieze beam under brackets with gold-leaf molding trim & rhythmic hecai cartouche frames
     frieze_mat = mats["wood_painted_teal"] if style.name == "chinese" else mat_dark
     bm_frieze = bmesh.new()
     for side in (-1.0, 1.0):
-        add_box_to_bm(bm_frieze, (w_x + 0.34, 0.22, 0.36), (0.0, side * (hy + 0.04), z_top + 0.12), bevel=0.01)
-        add_box_to_bm(bm_frieze, (0.22, w_y + 0.34, 0.36), (side * (hx + 0.04), 0.0, z_top + 0.12), bevel=0.01)
+        fy = side * (hy + 0.04)
+        fx = side * (hx + 0.04)
+        add_box_to_bm(bm_frieze, (w_x + 0.34, 0.22, 0.36), (0.0, fy, z_top + 0.12), bevel=0.01)
+        add_box_to_bm(bm_frieze, (0.22, w_y + 0.34, 0.36), (fx, 0.0, z_top + 0.12), bevel=0.01)
+        # Upper and lower gold-leaf molding strips
+        for dz_g in (-0.16, 0.16):
+            add_box_to_bm(bm_gold, (w_x + 0.38, 0.25, 0.036), (0.0, fy, z_top + 0.12 + dz_g), bevel=0.005)
+            add_box_to_bm(bm_gold, (0.25, w_y + 0.38, 0.036), (fx, 0.0, z_top + 0.12 + dz_g), bevel=0.005)
+    for ix in range(bays_x):
+        cx = -hx + (ix + 0.5) * bay_width
+        _add_rect_trim(bm_gold, cx, -(hy + 0.16), z_top + 0.12, bay_width * 0.62, 0.20, 0.024, 0.022, axis='Y')
+    for iy in range(bays_y):
+        cy = -hy + (iy + 0.5) * bay_width
+        for sx in (-1.0, 1.0):
+            _add_rect_trim(bm_gold, sx * (hx + 0.16), cy, z_top + 0.12, bay_width * 0.62, 0.20, 0.024, 0.022, axis='X')
     finalize_bmesh(bm_frieze, "Hall_Painted_Frieze", material=frieze_mat, coll=coll, smooth=False, uv_scale=1.0)
+
+    # Hanging Imperial Bian'e Hall Plaque centered above the middle front bay
+    pl_y = -hy - 0.24
+    pl_z = z_top - 0.34
+    pl_tilt = (0.20, 0.0, 0.0)
+    add_box_to_bm(bm_wood, (1.62, 0.14, 0.80), (0.0, pl_y, pl_z), pl_tilt, bevel=0.018, bevel_segments=2)
+    add_box_to_bm(bm_gold, (1.50, 0.155, 0.68), (0.0, pl_y - 0.008, pl_z), pl_tilt, bevel=0.012, bevel_segments=2)
+    add_box_to_bm(bm_dark, (1.36, 0.165, 0.54), (0.0, pl_y - 0.014, pl_z), pl_tilt, bevel=0.008)
+    # 3 stylized embossed gold calligraphy glyphs across the bian'e tablet
+    for gx_c in (-0.40, 0.0, 0.40):
+        add_box_to_bm(bm_gold, (0.22, 0.022, 0.042), (gx_c, pl_y - 0.105, pl_z + 0.12), pl_tilt, bevel=0.004)
+        add_box_to_bm(bm_gold, (0.042, 0.022, 0.32), (gx_c, pl_y - 0.105, pl_z), pl_tilt, bevel=0.004)
+        add_box_to_bm(bm_gold, (0.20, 0.022, 0.036), (gx_c, pl_y - 0.105, pl_z - 0.10), pl_tilt, bevel=0.004)
+    finalize_bmesh(bm_gold, "Hall_Gold_Ornament", material=gold_mat, coll=coll, smooth=True, uv_scale=2.0)
 
     # Dougong / Tokyo bracket perimeter
     bracket_mesh = build_bracket_mesh(

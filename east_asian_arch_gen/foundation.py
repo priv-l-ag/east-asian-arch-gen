@@ -156,38 +156,73 @@ def build_xumizuo_foundation(
     include_balustrade: bool = True,
     include_stairs: bool = True,
 ) -> float:
-    """Build a Chinese carved white marble xumizuo terrace plinth with optional balustrade."""
+    """Build a palace-grade Chinese carved marble xumizuo terrace with 7 stepped moldings,
+    waist pilasters, openwork balustrades, chishou water spouts, and danbi dragon-ramp stairs.
+    """
     mat_marble = mats[style.foundation_material]
     bm = bmesh.new()
 
     cur_z = 0.0
     tier_h = height / max(1, tiers)
     for t in range(tiers):
-        shrink = t * 1.4
         wx = width_x + (tiers - 1 - t) * 1.6
         wy = width_y + (tiers - 1 - t) * 1.6
 
-        # Lower projecting molding
-        add_box_to_bm(bm, (wx + 0.52, wy + 0.52, tier_h * 0.22), (0.0, 0.0, cur_z + tier_h * 0.11), bevel=0.02)
-        # Recessed waist (shu-yao)
-        add_box_to_bm(bm, (wx, wy, tier_h * 0.50), (0.0, 0.0, cur_z + tier_h * 0.47), bevel=0.015)
-        # Upper lotus cornice & deck slab
-        add_box_to_bm(bm, (wx + 0.44, wy + 0.44, tier_h * 0.28), (0.0, 0.0, cur_z + tier_h * 0.86), bevel=0.022)
+        # 7-tier stepped xumizuo molding profile
+        h1 = tier_h * 0.16  # Base plinth
+        h2 = tier_h * 0.08  # Lower chamfer step
+        h3 = tier_h * 0.08  # Lower lotus molding
+        h4 = tier_h * 0.40  # Recessed waist (shu-yao)
+        h5 = tier_h * 0.08  # Upper lotus molding
+        h6 = tier_h * 0.11  # Upper cornice
+        h7 = tier_h * 0.09  # Coping deck rim
+
+        z = cur_z
+        add_box_to_bm(bm, (wx + 0.56, wy + 0.56, h1), (0.0, 0.0, z + h1 * 0.5), bevel=0.020)
+        z += h1
+        add_box_to_bm(bm, (wx + 0.42, wy + 0.42, h2), (0.0, 0.0, z + h2 * 0.5), bevel=0.018)
+        z += h2
+        add_box_to_bm(bm, (wx + 0.28, wy + 0.28, h3), (0.0, 0.0, z + h3 * 0.5), bevel=0.020, bevel_segments=2)
+        z += h3
+
+        waist_z = z + h4 * 0.5
+        add_box_to_bm(bm, (wx, wy, h4), (0.0, 0.0, waist_z), bevel=0.014)
+        # Carved vertical pilaster ribs around all 4 waist faces creating recessed masonry panels
+        hx_w, hy_w = wx * 0.5, wy * 0.5
+        pil_sp = 1.35
+        nx_p = max(2, int(round(wx / pil_sp)))
+        for i in range(nx_p + 1):
+            px = -hx_w + wx * (i / nx_p)
+            for sy in (-1.0, 1.0):
+                add_box_to_bm(bm, (0.16, 0.10, h4 * 0.94), (px, sy * (hy_w + 0.025), waist_z), bevel=0.012)
+        ny_p = max(2, int(round(wy / pil_sp)))
+        for j in range(1, ny_p):
+            py = -hy_w + wy * (j / ny_p)
+            for sx in (-1.0, 1.0):
+                add_box_to_bm(bm, (0.10, 0.16, h4 * 0.94), (sx * (hx_w + 0.025), py, waist_z), bevel=0.012)
+        z += h4
+
+        add_box_to_bm(bm, (wx + 0.26, wy + 0.26, h5), (0.0, 0.0, z + h5 * 0.5), bevel=0.020, bevel_segments=2)
+        z += h5
+        add_box_to_bm(bm, (wx + 0.44, wy + 0.44, h6), (0.0, 0.0, z + h6 * 0.5), bevel=0.022, bevel_segments=2)
+        z += h6
+        add_box_to_bm(bm, (wx + 0.48, wy + 0.48, h7), (0.0, 0.0, z + h7 * 0.5), bevel=0.018)
         cur_z += tier_h
 
         if include_balustrade and t == tiers - 1:
-            _add_marble_balustrade(bm, wx + 0.16, wy + 0.16, cur_z, gap_front_width=min(width_x * 0.32, 3.0))
+            _add_marble_balustrade(bm, wx + 0.18, wy + 0.18, cur_z, gap_front_width=min(width_x * 0.38, 3.8))
 
     finalize_bmesh(bm, "Foundation_Xumizuo_Marble", material=mat_marble, coll=coll, uv_scale=0.5)
 
     if include_stairs:
-        stair_w = min(width_x * 0.32, 3.0)
+        stair_w = min(width_x * 0.38, 3.8)
         _build_front_stairs(
             stair_width=stair_w,
             front_y=-(width_y * 0.5 + 0.24),
             top_z=cur_z,
             mat_stone=mat_marble,
             coll=coll,
+            imperial_ramp=True,
         )
 
     return cur_z
@@ -197,25 +232,37 @@ def _add_marble_balustrade(bm: bmesh.types.BMesh, wx: float, wy: float, base_z: 
     hx = wx * 0.5
     hy = wy * 0.5
     post_h = 0.88
-    rail_h = 0.10
-    panel_h = 0.52
     spacing = 1.35
 
-    def add_post(x: float, y: float):
-        add_box_to_bm(bm, (0.16, 0.16, post_h), (x, y, base_z + post_h * 0.5), bevel=0.012)
-        add_box_to_bm(bm, (0.20, 0.20, 0.08), (x, y, base_z + post_h + 0.04), bevel=0.012, bevel_segments=2)
+    def add_post(x: float, y: float, out_dir=(0.0, 0.0)):
+        # Stepped square plinth base + beveled post shaft + collar cap + 32-seg lotus wangzhu finial
+        add_box_to_bm(bm, (0.22, 0.22, 0.08), (x, y, base_z + 0.04), bevel=0.012)
+        add_box_to_bm(bm, (0.16, 0.16, post_h - 0.06), (x, y, base_z + 0.08 + (post_h - 0.06) * 0.5), bevel=0.014, bevel_segments=2)
+        add_box_to_bm(bm, (0.21, 0.21, 0.08), (x, y, base_z + post_h + 0.04), bevel=0.012, bevel_segments=2)
         z0 = base_z + post_h + 0.08
         lotus_prof = [
             (0.082, z0),
-            (0.095, z0 + 0.03),
+            (0.098, z0 + 0.03),
             (0.088, z0 + 0.06),
-            (0.068, z0 + 0.09),
-            (0.086, z0 + 0.13),
-            (0.072, z0 + 0.17),
-            (0.038, z0 + 0.21),
-            (0.008, z0 + 0.24),
+            (0.066, z0 + 0.095),
+            (0.088, z0 + 0.14),
+            (0.072, z0 + 0.18),
+            (0.038, z0 + 0.22),
+            (0.008, z0 + 0.25),
         ]
         add_lathe_profile_to_bm(bm, lotus_prof, center=(x, y, 0.0), segments=32, cap_ends=True)
+
+        # Carved marble chishou dragon-head water spout projecting outward from the cornice
+        ox, oy = out_dir
+        if abs(ox) + abs(oy) > 0.1:
+            yaw = math.atan2(oy, ox)
+            sp_x = x + ox * 0.28
+            sp_y = y + oy * 0.28
+            sp_z = base_z - 0.14
+            add_box_to_bm(bm, (0.36, 0.11, 0.11), (sp_x, sp_y, sp_z), (0.0, 0.0, yaw), bevel=0.016, bevel_segments=2)
+            # Tapered snout + upturned crest
+            add_box_to_bm(bm, (0.16, 0.085, 0.085), (x + ox * 0.48, y + oy * 0.48, sp_z - 0.015), (0.0, 0.0, yaw), bevel=0.014)
+            add_box_to_bm(bm, (0.09, 0.065, 0.08), (x + ox * 0.40, y + oy * 0.40, sp_z + 0.065), (0.0, 0.0, yaw), bevel=0.012)
 
     def add_span(p0, p1):
         dx = p1[0] - p0[0]
@@ -225,16 +272,38 @@ def _add_marble_balustrade(bm: bmesh.types.BMesh, wx: float, wy: float, base_z: 
             return
         mx, my = (p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5
         angle = math.atan2(dy, dx)
-        # Carved infill panel
-        add_box_to_bm(bm, (length - 0.12, 0.08, panel_h), (mx, my, base_z + panel_h * 0.5 + 0.06), (0.0, 0.0, angle), bevel=0.01)
-        # Top handrail
-        add_box_to_bm(bm, (length, 0.14, rail_h), (mx, my, base_z + panel_h + 0.16), (0.0, 0.0, angle), bevel=0.014)
+        clear_l = max(0.18, length - 0.16)
+        ux, uy = dx / length, dy / length
+
+        # Bottom curb rail
+        add_box_to_bm(bm, (clear_l + 0.04, 0.12, 0.09), (mx, my, base_z + 0.045), (0.0, 0.0, angle), bevel=0.010)
+        # Lower recessed dado slab + projecting carved center medallion relief frame
+        add_box_to_bm(bm, (clear_l, 0.075, 0.24), (mx, my, base_z + 0.21), (0.0, 0.0, angle), bevel=0.008)
+        add_box_to_bm(bm, (clear_l * 0.58, 0.11, 0.15), (mx, my, base_z + 0.21), (0.0, 0.0, angle), bevel=0.012)
+        # Middle horizontal waist rail
+        add_box_to_bm(bm, (clear_l + 0.04, 0.11, 0.07), (mx, my, base_z + 0.365), (0.0, 0.0, angle), bevel=0.010)
+
+        # Upper openwork yunkong fretwork: carved balusters + central diamond medallion with open air gaps
+        op_z = base_z + 0.51
+        op_h = 0.22
+        n_bal = 3 if clear_l < 1.05 else 4
+        for ib in range(n_bal):
+            frac = (ib + 0.5) / n_bal - 0.5
+            bx = mx + ux * (frac * clear_l * 0.86)
+            by = my + uy * (frac * clear_l * 0.86)
+            add_box_to_bm(bm, (0.065, 0.075, op_h), (bx, by, op_z), (0.0, 0.0, angle), bevel=0.009)
+        # Central carved diamond stone medallion suspended in the openwork bay
+        add_box_to_bm(bm, (0.14, 0.088, 0.14), (mx, my, op_z), (0.0, math.pi * 0.25, angle), bevel=0.012)
+
+        # Molded two-step top handrail (inset slightly narrower than 0.16 post shaft to prevent z-fighting)
+        add_box_to_bm(bm, (clear_l + 0.04, 0.14, 0.09), (mx, my, base_z + 0.665), (0.0, 0.0, angle), bevel=0.014, bevel_segments=2)
+        add_box_to_bm(bm, (clear_l, 0.10, 0.04), (mx, my, base_z + 0.725), (0.0, 0.0, angle), bevel=0.010)
 
     # Back (+Y)
     n_x = max(2, int(round(wx / spacing)))
     for i in range(n_x + 1):
         x = -hx + wx * (i / n_x)
-        add_post(x, hy)
+        add_post(x, hy, out_dir=(0.0, 1.0))
         if i < n_x:
             add_span((x, hy), (-hx + wx * ((i + 1) / n_x), hy))
 
@@ -244,8 +313,8 @@ def _add_marble_balustrade(bm: bmesh.types.BMesh, wx: float, wy: float, base_z: 
         y0 = -hy + wy * (j / n_y)
         y1 = -hy + wy * ((j + 1) / n_y)
         if j > 0:
-            add_post(-hx, y0)
-            add_post(hx, y0)
+            add_post(-hx, y0, out_dir=(-1.0, 0.0))
+            add_post(hx, y0, out_dir=(1.0, 0.0))
         add_span((-hx, y0), (-hx, y1))
         add_span((hx, y0), (hx, y1))
 
@@ -260,7 +329,7 @@ def _add_marble_balustrade(bm: bmesh.types.BMesh, wx: float, wy: float, base_z: 
         segs = max(1, int(round((x_max - x_min) / spacing)))
         for k in range(segs + 1):
             px = x_min + (x_max - x_min) * (k / segs)
-            add_post(px, -hy)
+            add_post(px, -hy, out_dir=(0.0, -1.0))
             if k < segs:
                 nx = x_min + (x_max - x_min) * ((k + 1) / segs)
                 add_span((px, -hy), (nx, -hy))
@@ -272,6 +341,7 @@ def _build_front_stairs(
     top_z: float,
     mat_stone: bpy.types.Material,
     coll: bpy.types.Collection,
+    imperial_ramp: bool = False,
 ) -> None:
     bm = bmesh.new()
     steps = max(4, int(round(top_z / 0.19)))
@@ -296,7 +366,76 @@ def _build_front_stairs(
             rot_euler=(cheek_angle, 0.0, 0.0),
             bevel=0.02,
         )
-        # Bottom stair post
-        add_box_to_bm(bm, (0.34, 0.34, 0.72), (cx, front_y - total_run - 0.14, 0.36), bevel=0.02)
+        # Molded sloped cap rail along cheek wall
+        add_box_to_bm(
+            bm,
+            size=(0.36, cheek_len + 0.24, 0.09),
+            center=(cx, front_y - total_run * 0.5, top_z * 0.5 + 0.33),
+            rot_euler=(cheek_angle, 0.0, 0.0),
+            bevel=0.018,
+            bevel_segments=2,
+        )
+        # Bottom stair newel post with stepped plinth + carved lotus-bud wangzhu finial
+        py_post = front_y - total_run - 0.14
+        add_box_to_bm(bm, (0.40, 0.40, 0.12), (cx, py_post, 0.06), bevel=0.016)
+        add_box_to_bm(bm, (0.32, 0.32, 0.64), (cx, py_post, 0.44), bevel=0.020, bevel_segments=2)
+        add_box_to_bm(bm, (0.38, 0.38, 0.09), (cx, py_post, 0.80), bevel=0.015, bevel_segments=2)
+        if imperial_ramp:
+            z0 = 0.84
+            lotus_prof = [
+                (0.115, z0),
+                (0.135, z0 + 0.04),
+                (0.120, z0 + 0.08),
+                (0.092, z0 + 0.12),
+                (0.125, z0 + 0.18),
+                (0.100, z0 + 0.24),
+                (0.052, z0 + 0.30),
+                (0.010, z0 + 0.35),
+            ]
+            add_lathe_profile_to_bm(bm, lotus_prof, center=(cx, py_post, 0.0), segments=32, cap_ends=True)
+
+    # Central carved imperial danbi dragon-ramp slab running down the middle of the grand staircase
+    if imperial_ramp:
+        ramp_w = min(1.05, stair_width * 0.30)
+        ramp_y = front_y - total_run * 0.5
+        ramp_z = top_z * 0.5 + 0.14
+        add_box_to_bm(
+            bm,
+            size=(ramp_w, cheek_len + 0.08, 0.18),
+            center=(0.0, ramp_y, ramp_z),
+            rot_euler=(cheek_angle, 0.0, 0.0),
+            bevel=0.018,
+            bevel_segments=2,
+        )
+        # Raised outer border moldings along the danbi ramp
+        for s_r in (-1.0, 1.0):
+            add_box_to_bm(
+                bm,
+                size=(0.11, cheek_len + 0.10, 0.24),
+                center=(s_r * (ramp_w * 0.5 - 0.04), ramp_y, ramp_z + 0.03),
+                rot_euler=(cheek_angle, 0.0, 0.0),
+                bevel=0.014,
+            )
+        # 5 stepped sculpted 3D relief cloud/dragon ridge bands across the sloped face
+        for ri in range(5):
+            frac = (ri + 0.5) / 5.0 - 0.5
+            ry = ramp_y + frac * total_run * 0.82
+            rz = ramp_z + frac * top_z * 0.82 + 0.095
+            add_box_to_bm(
+                bm,
+                size=(ramp_w - 0.22, 0.22, 0.06),
+                center=(0.0, ry, rz),
+                rot_euler=(cheek_angle, 0.0, 0.0),
+                bevel=0.016,
+                bevel_segments=2,
+            )
+            add_box_to_bm(
+                bm,
+                size=(ramp_w * 0.36, 0.14, 0.085),
+                center=(0.0, ry, rz + 0.018),
+                rot_euler=(cheek_angle, 0.0, 0.0),
+                bevel=0.016,
+                bevel_segments=2,
+            )
 
     finalize_bmesh(bm, "Foundation_Stairs", material=mat_stone, coll=coll, uv_scale=0.6)

@@ -92,7 +92,7 @@ def main():
             seed=args.seed,
         )
         hero_cam = ((18.5, -26.5, total_h * 0.54), (0.0, 0.0, total_h * 0.46), 34.0)
-        detail_cam = ((6.8, -8.5, 5.0), (1.5, -2.2, 5.4), 50.0)
+        detail_cam = ((8.5, -11.5, 3.2), (0.8, -1.8, 2.8), 38.0)
     elif args.archetype == "pavilion":
         coll, total_h = generate_pavilion(
             style_name=args.style,
