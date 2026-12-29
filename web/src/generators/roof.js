@@ -45,6 +45,7 @@ export function buildCurvedRoof({
   mats,
   seed = 100,
   tileDensity = 0.85,
+  tilePattern = 'traditional',
   gableStyle = false,
   hangingBells = false,
 }) {
@@ -55,6 +56,12 @@ export function buildCurvedRoof({
   const matRafter = mats[style.woodRafter];
   const matWood = mats[style.woodPrimary];
   const matFinial = mats[style.finial];
+  const matEndcap =
+    style.tile === 'tile_glazed_gold'
+      ? mats.tile_endcap_gold || matRidge
+      : style.tile === 'tile_glazed_jade'
+        ? mats.tile_endcap_jade || matRidge
+        : mats.tile_endcap_ibushi || matRidge;
 
   const curv = style.roofCurvature;
   const upturn = style.cornerUpturn * Math.max(0.7, Math.min(1.5, Math.min(halfX, halfZ) / 3.5));
@@ -113,19 +120,18 @@ export function buildCurvedRoof({
   deckGeo.computeVertexNormals();
   group.add(enableShadow(new THREE.Mesh(deckGeo, matRafter)));
 
-  // 2. Instanced rafters + metallic end-caps along all 4 eaves
+  // 2. Instanced rafters + metallic end-caps along all 4 eaves (tucked cleanly into roof deck)
   const rafterTransforms = [];
   const capTransforms = [];
   const dummy = new THREE.Object3D();
-  const upWorld = new THREE.Vector3(0, 1, 0);
 
   for (let fidx = 0; fidx < 4; fidx++) {
     const eaveLen = evalPt(1, 0, fidx).distanceTo(evalPt(-1, 0, fidx));
     const nRaf = Math.max(8, Math.round(eaveLen / 0.36));
     for (let k = 1; k < nRaf; k++) {
       const u = (k / nRaf) * 2 - 1;
-      const p0 = evalPt(u, 0.0, fidx).add(new THREE.Vector3(0, -deckThick - 0.075, 0));
-      const p1 = evalPt(u, 0.36, fidx).add(new THREE.Vector3(0, -deckThick - 0.075, 0));
+      const p0 = evalPt(u, 0.0, fidx).add(new THREE.Vector3(0, -deckThick - 0.04, 0));
+      const p1 = evalPt(u, 0.40, fidx).add(new THREE.Vector3(0, -deckThick - 0.04, 0));
       const dir = new THREE.Vector3().subVectors(p1, p0);
       const len = dir.length();
       if (len < 0.05) continue;
@@ -143,25 +149,25 @@ export function buildCurvedRoof({
     }
   }
   if (rafterTransforms.length > 0) {
-    const rGeo = new THREE.BoxGeometry(0.07, 0.085, 1.0);
+    const rGeo = new THREE.BoxGeometry(0.072, 0.088, 1.0);
     const rMesh = new THREE.InstancedMesh(rGeo, matRafter, rafterTransforms.length);
     rafterTransforms.forEach((m, i) => rMesh.setMatrixAt(i, m));
     rMesh.instanceMatrix.needsUpdate = true;
     group.add(enableShadow(rMesh));
 
-    const cGeo = new THREE.BoxGeometry(0.076, 0.09, 0.032);
+    const cGeo = new THREE.BoxGeometry(0.078, 0.094, 0.032);
     const cMesh = new THREE.InstancedMesh(cGeo, matFinial, capTransforms.length);
     capTransforms.forEach((m, i) => cMesh.setMatrixAt(i, m));
     cMesh.instanceMatrix.needsUpdate = true;
     group.add(enableShadow(cMesh));
   }
 
-  // 3. Instanced 3D Ceramic Roof Tiles (barrel cover tiles + pan tiles + lotus eave end-caps)
+  // 3. Instanced 3D Ceramic Roof Tiles — FIXED column grid for razor-straight alignment
   const densityScale = 1.0 / Math.max(0.45, Math.min(1.6, tileDensity));
   const colSp = style.tileColSpacing * densityScale;
   const rowSp = style.tileRowSpacing * densityScale;
-  const jitterRad = (style.tileJitterDeg * Math.PI) / 180;
-  const jPos = style.tileJitterPos;
+  const jitterRad = (style.tileJitterDeg * 0.45 * Math.PI) / 180;
+  const jPos = style.tileJitterPos * 0.5;
 
   const barrelMatrices = [];
   const panMatrices = [];
@@ -173,22 +179,37 @@ export function buildCurvedRoof({
   const quat = new THREE.Quaternion();
   const jitEuler = new THREE.Euler();
   const jitQuat = new THREE.Quaternion();
-  const baseTileColor = new THREE.Color(style.tile === 'tile_glazed_gold' ? 0xffffff : 0xf4f4f4);
+  const baseTileColor = new THREE.Color(0xffffff);
+  const brocadeAccent =
+    style.tile === 'tile_glazed_gold'
+      ? new THREE.Color('#2a8c68')
+      : style.tile === 'tile_glazed_jade'
+        ? new THREE.Color('#e8b238')
+        : new THREE.Color('#707985');
+
+  const isStaggered = tilePattern === 'fish_scale' || tilePattern === 'diamond';
 
   for (let fidx = 0; fidx < 4; fidx++) {
+    const baseSpan = evalPt(1, 0, fidx).distanceTo(evalPt(-1, 0, fidx));
+    const maxCols = Math.ceil((baseSpan * 0.5) / colSp) + 1;
     const slopeLen = evalPt(0, 1, fidx).distanceTo(evalPt(0, 0, fidx));
     const nRows = Math.max(4, Math.round(slopeLen / rowSp));
+
     for (let j = 0; j < nRows; j++) {
       const v = (j + 0.35) / nRows;
       if (v > 0.97) continue;
-      const rowL = evalPt(-0.98, v, fidx);
-      const rowR = evalPt(0.98, v, fidx);
+      const rowL = evalPt(-1.0, v, fidx);
+      const rowR = evalPt(1.0, v, fidx);
       const rowSpan = rowL.distanceTo(rowR);
       if (rowSpan < 0.25) continue;
-      const nCols = Math.max(3, Math.round(rowSpan / colSp));
+      const halfSpan = rowSpan * 0.5;
+      const colShift = isStaggered && j % 2 === 1 ? 0.5 : 0.0;
 
-      for (let i = 0; i <= nCols; i++) {
-        const u = ((i / Math.max(1, nCols)) * 2 - 1) * 0.96;
+      for (let ci = -maxCols; ci <= maxCols; ci++) {
+        const xOff = (ci + colShift) * colSp;
+        if (Math.abs(xOff) > halfSpan * 0.96) continue;
+        const u = xOff / Math.max(0.01, halfSpan);
+
         const p = evalPt(u, v, fidx);
         const pUp = evalPt(u, Math.min(1.0, v + 0.025), fidx);
         const pRt = evalPt(Math.min(1.0, u + 0.025), v, fidx);
@@ -203,35 +224,48 @@ export function buildCurvedRoof({
         quat.setFromRotationMatrix(basisMat);
         jitEuler.set(
           (rng() * 2 - 1) * jitterRad,
-          (rng() * 2 - 1) * jitterRad * 0.6,
+          (rng() * 2 - 1) * jitterRad * 0.5,
           (rng() * 2 - 1) * jitterRad
         );
         jitQuat.setFromEuler(jitEuler);
         quat.multiply(jitQuat);
 
-        const loc = p.clone().addScaledVector(normal, 0.025 + (rng() * 2 - 1) * jPos * 0.6);
+        const loc = p.clone().addScaledVector(normal, 0.024 + (rng() * 2 - 1) * jPos);
         dummy.position.copy(loc);
         dummy.quaternion.copy(quat);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         barrelMatrices.push(dummy.matrix.clone());
 
-        const shade = 0.86 + rng() * 0.26;
-        barrelColors.push(baseTileColor.clone().multiplyScalar(shade));
-
-        if (i < nCols) {
-          const uMid = u + 0.96 / Math.max(1, nCols);
-          const pm = evalPt(uMid, v, fidx).addScaledVector(normal, 0.008);
-          dummy.position.copy(pm);
-          dummy.quaternion.copy(quat);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          panMatrices.push(dummy.matrix.clone());
-          panColors.push(baseTileColor.clone().multiplyScalar(0.84 + rng() * 0.24));
+        const shade = 0.88 + rng() * 0.22;
+        if (tilePattern === 'imperial_checker' && (Math.abs(ci + j) % 2 === 1)) {
+          barrelColors.push(brocadeAccent.clone().multiplyScalar(shade));
+        } else {
+          barrelColors.push(baseTileColor.clone().multiplyScalar(shade));
         }
 
+        // Pan tiles tucked tightly between adjacent aligned columns
+        if (!isStaggered) {
+          const xPan = xOff + colSp * 0.5;
+          if (Math.abs(xPan) < halfSpan * 0.96) {
+            const uPan = xPan / Math.max(0.01, halfSpan);
+            const pm = evalPt(uPan, v, fidx).addScaledVector(normal, 0.008);
+            dummy.position.copy(pm);
+            dummy.quaternion.copy(quat);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            panMatrices.push(dummy.matrix.clone());
+            if (tilePattern === 'imperial_checker' && (Math.abs(ci + j) % 2 === 0)) {
+              panColors.push(brocadeAccent.clone().multiplyScalar(0.86 + rng() * 0.22));
+            } else {
+              panColors.push(baseTileColor.clone().multiplyScalar(0.86 + rng() * 0.20));
+            }
+          }
+        }
+
+        // Lotus medallion eave end-cap along bottom row
         if (j === 0) {
-          const capLoc = loc.clone().addScaledVector(tanY, -rowSp * 0.56);
+          const capLoc = loc.clone().addScaledVector(tanY, -rowSp * 0.58);
           dummy.position.copy(capLoc);
           dummy.quaternion.copy(quat);
           dummy.scale.set(1, 1, 1);
@@ -242,10 +276,34 @@ export function buildCurvedRoof({
     }
   }
 
-  // Barrel cover tile geometry (half-cylinder along local Z)
-  const bGeo = new THREE.CylinderGeometry(colSp * 0.24, colSp * 0.22, rowSp * 1.12, 8, 1, false, 0, Math.PI);
-  bGeo.rotateZ(Math.PI * 0.5);
-  bGeo.rotateY(Math.PI * 0.5);
+  // Select 3D tile geometry matching tilePattern
+  let bGeo;
+  if (tilePattern === 'fish_scale') {
+    bGeo = new THREE.CylinderGeometry(colSp * 0.52, colSp * 0.52, 0.048, 12);
+    bGeo.scale(1.0, 1.0, 1.18);
+  } else if (tilePattern === 'diamond') {
+    bGeo = new THREE.BoxGeometry(colSp * 0.72, 0.046, colSp * 0.72);
+    bGeo.rotateY(Math.PI * 0.25);
+  } else if (tilePattern === 'bamboo') {
+    const rMain = colSp * 0.24;
+    const hTile = rowSp * 1.18;
+    const pts = [
+      new THREE.Vector2(rMain * 0.92, -hTile * 0.5),
+      new THREE.Vector2(rMain * 1.10, -hTile * 0.42),
+      new THREE.Vector2(rMain * 0.96, -hTile * 0.34),
+      new THREE.Vector2(rMain * 0.96, hTile * 0.34),
+      new THREE.Vector2(rMain * 1.12, hTile * 0.42),
+      new THREE.Vector2(rMain * 0.94, hTile * 0.5),
+    ];
+    bGeo = new THREE.LatheGeometry(pts, 10);
+    bGeo.rotateX(Math.PI * 0.5);
+  } else {
+    // traditional or imperial_checker: extended continuous half-cylinder ribs
+    bGeo = new THREE.CylinderGeometry(colSp * 0.25, colSp * 0.23, rowSp * 1.18, 8, 1, false, 0, Math.PI);
+    bGeo.rotateZ(Math.PI * 0.5);
+    bGeo.rotateY(Math.PI * 0.5);
+  }
+
   if (barrelMatrices.length > 0) {
     const bMesh = new THREE.InstancedMesh(bGeo, matTile, barrelMatrices.length);
     for (let i = 0; i < barrelMatrices.length; i++) {
@@ -257,9 +315,9 @@ export function buildCurvedRoof({
     group.add(enableShadow(bMesh));
   }
 
-  // Pan tile geometry
-  const pGeo = new THREE.BoxGeometry(colSp * 0.80, 0.032, rowSp * 1.10);
+  // Pan tile geometry (extended width so zero gaps appear between ribs)
   if (panMatrices.length > 0) {
+    const pGeo = new THREE.BoxGeometry(colSp * 0.92, 0.036, rowSp * 1.16);
     const pMesh = new THREE.InstancedMesh(pGeo, matTile, panMatrices.length);
     for (let i = 0; i < panMatrices.length; i++) {
       pMesh.setMatrixAt(i, panMatrices[i]);
@@ -270,11 +328,11 @@ export function buildCurvedRoof({
     group.add(enableShadow(pMesh));
   }
 
-  // Sculpted circular lotus eave end-cap medallion
-  const eGeo = new THREE.CylinderGeometry(colSp * 0.25, colSp * 0.25, 0.048, 12);
+  // Embossed lotus medallion eave end-caps
+  const eGeo = new THREE.CylinderGeometry(colSp * 0.26, colSp * 0.26, 0.052, 16);
   eGeo.rotateX(Math.PI * 0.5);
   if (endcapMatrices.length > 0) {
-    const eMesh = new THREE.InstancedMesh(eGeo, matRidge, endcapMatrices.length);
+    const eMesh = new THREE.InstancedMesh(eGeo, matEndcap, endcapMatrices.length);
     for (let i = 0; i < endcapMatrices.length; i++) {
       eMesh.setMatrixAt(i, endcapMatrices[i]);
     }
@@ -282,7 +340,7 @@ export function buildCurvedRoof({
     group.add(enableShadow(eMesh));
   }
 
-  // 4. Swept Corner Hip Ridges + Imperial Zoushou Ridge Figurines
+  // 4. Swept Corner Hip Ridges + Imperial Zoushou Ridge Figurines + Connected Wind Bells
   const ridgeW = Math.max(0.16, colSp * 0.72);
   const ridgeH = Math.max(0.18, colSp * 0.85);
   for (let fidx = 0; fidx < 4; fidx++) {
@@ -294,11 +352,18 @@ export function buildCurvedRoof({
     const tubeGeo = new THREE.TubeGeometry(curve, 24, ridgeW * 0.42, 8, false);
     group.add(enableShadow(new THREE.Mesh(tubeGeo, matRidge)));
 
-    // Upturned corner tip ornament
     const tip = pts[0].clone().add(new THREE.Vector3(0, ridgeH * 0.28, 0));
-    group.add(createBox(ridgeW * 0.92, ridgeH * 1.15, ridgeW * 1.35, matRidge, [tip.x, tip.y, tip.z], [0.25, Math.atan2(pts[0].x - pts[1].x, pts[0].z - pts[1].z), 0]));
+    group.add(
+      createBox(
+        ridgeW * 0.92,
+        ridgeH * 1.15,
+        ridgeW * 1.35,
+        matRidge,
+        [tip.x, tip.y, tip.z],
+        [0.25, Math.atan2(pts[0].x - pts[1].x, pts[0].z - pts[1].z), 0]
+      )
+    );
 
-    // Imperial zoushou figurines on Chinese roofs
     if (style.name.startsWith('chinese')) {
       for (const idxZ of [2, 4, 6, 8]) {
         const zp = pts[idxZ];
@@ -308,14 +373,15 @@ export function buildCurvedRoof({
       }
     }
 
-    // Hanging bronze wind bells beneath all 4 corners
+    // Hanging bronze wind bells with continuous suspension AND clapper rods (zero floating vanes)
     if (hangingBells) {
       const corner = evalPt(1.0, 0.0, fidx);
       const bx = corner.x;
-      const by = corner.y - deckThick - 0.02;
+      const by = corner.y - deckThick * 0.5;
       const bz = corner.z;
-      group.add(createLatheProfile([[0.012, -0.22], [0.012, 0]], matFinial, 8, [bx, by, bz]));
-      const bellTop = by - 0.20;
+      const bellTop = by - 0.22;
+      // Suspension rod directly from roof eave corner into bell crown
+      group.add(createLatheProfile([[0.012, bellTop + 0.01], [0.012, by + 0.06]], matFinial, 8, [bx, 0, bz]));
       const bellProf = [
         [0.088, bellTop - 0.22],
         [0.072, bellTop - 0.14],
@@ -324,11 +390,13 @@ export function buildCurvedRoof({
         [0.024, bellTop + 0.03],
       ];
       group.add(createLatheProfile(bellProf, matFinial, 18, [bx, 0, bz]));
-      group.add(createBox(0.095, 0.14, 0.012, matFinial, [bx, bellTop - 0.48, bz], [0, 0.78, 0]));
+      // Continuous vertical clapper rod connecting inside bell directly into wind-catcher vane
+      group.add(createLatheProfile([[0.009, bellTop - 0.48], [0.009, bellTop - 0.14]], matFinial, 8, [bx, 0, bz]));
+      group.add(createBox(0.095, 0.14, 0.014, matFinial, [bx, bellTop - 0.50, bz], [0, 0.78, 0]));
     }
   }
 
-  // 5. Main Horizontal Top Ridge + Finials (chiwen / onigawara)
+  // 5. Main Horizontal Top Ridge + Finials
   const ridgeY = yEave + roofHeight;
   if (ridgeHalfX > 0.08) {
     const mrW = ridgeW * 1.35;
@@ -354,16 +422,15 @@ export function buildCurvedRoof({
     }
   }
 
-  // 6. Overhanging irimoya/xieshan gable hoods & front chidori-hafu dormer
+  // 6. Tight Overhanging irimoya/xieshan gable hoods & sealed front chidori-hafu dormer
   if (gableStyle && ridgeHalfX > 0.2) {
     const matWall = mats[style.wall];
     const exp = 1.0 + curv * 1.45;
-    const gableHZ = halfZ * 0.24;
+    const gableHZ = halfZ * 0.22;
     const vEdge = Math.max(0.25, 1.0 - gableHZ / Math.max(0.5, halfZ));
     const yTop = ridgeY + 0.08;
     const yBase = yEave + roofHeight * Math.pow(vEdge, exp) + 0.02;
-    const gableH = Math.max(0.45, yTop - yBase);
-    const hoodD = Math.min(0.85, Math.max(0.45, (halfX - ridgeHalfX) * 0.28));
+    const hoodD = Math.min(0.55, Math.max(0.35, (halfX - ridgeHalfX) * 0.22));
 
     for (const sx of [-1, 1]) {
       const gxOut = sx * (ridgeHalfX + 0.14);
@@ -372,17 +439,15 @@ export function buildCurvedRoof({
       triShape.lineTo(gableHZ, yBase);
       triShape.lineTo(0, yTop);
       triShape.closePath();
-      const triGeo = new THREE.ExtrudeGeometry(triShape, { depth: hoodD * 0.65, bevelEnabled: false });
+      const triGeo = new THREE.ExtrudeGeometry(triShape, { depth: hoodD * 0.72, bevelEnabled: false });
       triGeo.rotateY(sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
       const triMesh = new THREE.Mesh(triGeo, matWall);
-      triMesh.position.set(gxOut - sx * (hoodD * 0.65), 0, 0);
+      triMesh.position.set(gxOut - sx * (hoodD * 0.72), 0, 0);
       group.add(enableShadow(triMesh));
 
-      // Gegyo bronze pendant at peak
       const px = gxOut + sx * 0.14;
       group.add(createBox(0.08, 0.34, 0.26, matFinial, [px, yTop - 0.26, 0]));
 
-      // Swept tiled gable hood matching concave slope
       for (const sideZ of [-1, 1]) {
         for (let i = 0; i < 8; i++) {
           const t0 = i / 8;
@@ -396,40 +461,40 @@ export function buildCurvedRoof({
           const len = Math.hypot(z1 - z0, yy1 - yy0) * 1.12;
           const ang = Math.atan2(yy1 - yy0, z1 - z0);
           group.add(
-            createBox(hoodD + 0.22, 0.12, len, matTile, [gxOut - sx * (hoodD * 0.34), (yy0 + yy1) * 0.5 + 0.11, (z0 + z1) * 0.5], [-ang, 0, 0])
+            createBox(hoodD + 0.16, 0.12, len, matTile, [gxOut - sx * (hoodD * 0.28), (yy0 + yy1) * 0.5 + 0.11, (z0 + z1) * 0.5], [-ang, 0, 0])
           );
           group.add(
-            createBox(0.20, 0.18, len, matWood, [gxOut + sx * 0.10, (yy0 + yy1) * 0.5, (z0 + z1) * 0.5], [-ang, 0, 0])
+            createBox(0.18, 0.18, len, matWood, [gxOut + sx * 0.08, (yy0 + yy1) * 0.5, (z0 + z1) * 0.5], [-ang, 0, 0])
           );
         }
       }
     }
 
-    // Front chidori-hafu ornamental dormer on +Z slope
+    // Front chidori-hafu ornamental dormer — oversized backing triangle eliminates daylight slits
     if (ridgeHalfX > 0.8) {
       const dW = Math.min(3.4, halfZ * 0.56);
       const dHW = dW * 0.5;
       const dH = Math.min(1.55, roofHeight * 0.42);
-      const dDepth = 1.65;
+      const dDepth = 1.95;
       const vPos = 0.40;
       const zFront = (1.0 - vPos) * halfZ + 0.35;
-      const yBaseD = yEave + roofHeight * Math.pow(vPos, exp) + 0.16;
+      const yBaseD = yEave + roofHeight * Math.pow(vPos, exp) + 0.08;
       const yPeakD = yBaseD + dH;
 
       const dShape = new THREE.Shape();
-      dShape.moveTo(-dHW, yBaseD);
-      dShape.lineTo(dHW, yBaseD);
-      dShape.lineTo(0, yPeakD);
+      dShape.moveTo(-dHW * 1.06, yBaseD - 0.12);
+      dShape.lineTo(dHW * 1.06, yBaseD - 0.12);
+      dShape.lineTo(0, yPeakD + 0.10);
       dShape.closePath();
       const dGeo = new THREE.ExtrudeGeometry(dShape, { depth: dDepth, bevelEnabled: false });
       const dMesh = new THREE.Mesh(dGeo, matWall);
       dMesh.position.set(0, 0, zFront - dDepth);
       group.add(enableShadow(dMesh));
 
-      group.add(createBox(dW * 1.06, 0.14, 0.16, matWood, [0, yBaseD + 0.06, zFront + 0.04]));
-      group.add(createBox(0.14, dH * 0.88, 0.16, matWood, [0, yBaseD + dH * 0.46, zFront + 0.04]));
-      group.add(createBox(0.28, 0.34, 0.10, matFinial, [0, yPeakD - 0.30, zFront + 0.14]));
-      group.add(createBox(0.24, 0.24, dDepth + 0.65, matTile, [0, yPeakD + 0.20, zFront - dDepth * 0.40]));
+      group.add(createBox(dW * 1.10, 0.16, 0.18, matWood, [0, yBaseD + 0.08, zFront + 0.05]));
+      group.add(createBox(0.16, dH * 0.96, 0.18, matWood, [0, yBaseD + dH * 0.48, zFront + 0.05]));
+      group.add(createBox(0.28, 0.34, 0.10, matFinial, [0, yPeakD - 0.24, zFront + 0.15]));
+      group.add(createBox(0.24, 0.26, dDepth + 0.55, matTile, [0, yPeakD + 0.20, zFront - dDepth * 0.42]));
 
       for (const sx of [-1, 1]) {
         for (let i = 0; i < 8; i++) {
@@ -439,10 +504,10 @@ export function buildCurvedRoof({
           const x1 = sx * dHW * 1.18 * t1;
           const yy0 = yPeakD - dH * Math.pow(t0, 1.16);
           const yy1 = yPeakD - dH * Math.pow(t1, 1.16);
-          const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.12;
+          const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.14;
           const ang = Math.atan2(yy1 - yy0, x1 - x0);
-          group.add(createBox(len, 0.18, 0.24, matWood, [(x0 + x1) * 0.5, (yy0 + yy1) * 0.5, zFront + 0.12], [0, 0, ang]));
-          group.add(createBox(len, 0.14, dDepth + 0.55, matTile, [(x0 + x1) * 0.5, (yy0 + yy1) * 0.5 + 0.14, zFront - dDepth * 0.42], [0, 0, ang]));
+          group.add(createBox(len, 0.20, 0.26, matWood, [(x0 + x1) * 0.5, (yy0 + yy1) * 0.5, zFront + 0.12], [0, 0, ang]));
+          group.add(createBox(len, 0.16, dDepth + 0.55, matTile, [(x0 + x1) * 0.5, (yy0 + yy1) * 0.5 + 0.14, zFront - dDepth * 0.42], [0, 0, ang]));
         }
       }
     }

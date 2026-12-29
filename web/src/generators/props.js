@@ -125,21 +125,24 @@ export function buildCourtyardWall(p0, p1, height, style, mats) {
   g.add(createBox(len + 0.16, 0.14, wallT + 0.14, matWood, [0, baseH + wallH - 0.04, 0]));
   g.add(createBox(len + 0.16, 0.10, wallT + 0.12, matWood, [0, baseH + 0.08, 0]));
 
-  // Coping roof
-  const yRoof = baseH + wallH + 0.04;
+  // Solid ridge-seat filler beam sealing the wall top cleanly to the sloped coping roof
+  g.add(createBox(len + 0.44, 0.26, wallT + 0.04, matWood, [0, baseH + wallH + 0.07, 0]));
+
+  // Coping roof seated solidly into the filler beam (zero daylight gap)
+  const yRoof = baseH + wallH - 0.02;
   const slopeW = 0.62;
   const slopeAng = 0.36;
   for (const side of [-1, 1]) {
-    g.add(createBox(len + 0.64, 0.12, slopeW, matTile, [0, yRoof + 0.12, side * slopeW * 0.44], [side * slopeAng, 0, 0]));
+    g.add(createBox(len + 0.64, 0.13, slopeW, matTile, [0, yRoof + 0.10, side * slopeW * 0.42], [side * slopeAng, 0, 0]));
   }
-  g.add(createBox(len + 0.72, 0.24, 0.22, matTile, [0, yRoof + 0.28, 0]));
+  g.add(createBox(len + 0.72, 0.26, 0.24, matTile, [0, yRoof + 0.24, 0]));
 
   // Barrel ribs along coping roof
   const nRibs = Math.max(6, Math.round(len / 0.46));
   for (let i = 0; i <= nRibs; i++) {
     const rx = (i / nRibs - 0.5) * (len + 0.32);
     for (const side of [-1, 1]) {
-      g.add(createBox(0.10, 0.10, slopeW * 1.02, matTile, [rx, yRoof + 0.18, side * slopeW * 0.45], [side * slopeAng, 0, 0]));
+      g.add(createBox(0.10, 0.10, slopeW * 1.02, matTile, [rx, yRoof + 0.16, side * slopeW * 0.43], [side * slopeAng, 0, 0]));
     }
   }
 

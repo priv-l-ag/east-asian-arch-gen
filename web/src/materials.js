@@ -185,7 +185,217 @@ function createGravelTextures(size = 512, seed = 99) {
   return { cAlbedo, cBump };
 }
 
-export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0) {
+function createTilePatternTextures(patternName = 'traditional', baseHex = '#d89a2a', accentHex = '#9e6c16', size = 256) {
+  const cAlbedo = makeCanvas(size);
+  const cBump = makeCanvas(size);
+  const ctxA = cAlbedo.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+
+  ctxA.fillStyle = baseHex;
+  ctxA.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#808080';
+  ctxB.fillRect(0, 0, size, size);
+
+  if (patternName === 'fish_scale') {
+    const r = size / 8;
+    for (let row = -1; row <= 9; row++) {
+      const y = row * r * 0.9;
+      const xOff = row % 2 === 0 ? 0 : r;
+      for (let col = -1; col <= 5; col++) {
+        const x = col * r * 2 + xOff;
+        const gradA = ctxA.createRadialGradient(x, y - r * 0.2, r * 0.1, x, y, r);
+        gradA.addColorStop(0, baseHex);
+        gradA.addColorStop(1, accentHex);
+        ctxA.fillStyle = gradA;
+        ctxA.beginPath();
+        ctxA.arc(x, y, r * 0.96, 0, Math.PI * 2);
+        ctxA.fill();
+        ctxA.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctxA.lineWidth = 3;
+        ctxA.stroke();
+
+        const gradB = ctxB.createRadialGradient(x, y - r * 0.2, r * 0.1, x, y, r);
+        gradB.addColorStop(0, '#ffffff');
+        gradB.addColorStop(1, '#303030');
+        ctxB.fillStyle = gradB;
+        ctxB.beginPath();
+        ctxB.arc(x, y, r * 0.96, 0, Math.PI * 2);
+        ctxB.fill();
+      }
+    }
+  } else if (patternName === 'diamond') {
+    const step = size / 4;
+    for (let y = -step; y <= size + step; y += step) {
+      for (let x = -step; x <= size + step; x += step) {
+        ctxA.beginPath();
+        ctxA.moveTo(x, y - step * 0.5);
+        ctxA.lineTo(x + step * 0.5, y);
+        ctxA.lineTo(x, y + step * 0.5);
+        ctxA.lineTo(x - step * 0.5, y);
+        ctxA.closePath();
+        ctxA.fillStyle = ((Math.round(x / step) + Math.round(y / step)) % 2 === 0) ? baseHex : accentHex;
+        ctxA.fill();
+        ctxA.strokeStyle = 'rgba(0,0,0,0.28)';
+        ctxA.lineWidth = 4;
+        ctxA.stroke();
+
+        ctxB.beginPath();
+        ctxB.moveTo(x, y - step * 0.46);
+        ctxB.lineTo(x + step * 0.46, y);
+        ctxB.lineTo(x, y + step * 0.46);
+        ctxB.lineTo(x - step * 0.46, y);
+        ctxB.closePath();
+        ctxB.fillStyle = '#dcdcdc';
+        ctxB.fill();
+        ctxB.strokeStyle = '#303030';
+        ctxB.lineWidth = 6;
+        ctxB.stroke();
+      }
+    }
+  } else if (patternName === 'bamboo') {
+    const cols = 4;
+    const cw = size / cols;
+    for (let c = 0; c < cols; c++) {
+      const gA = ctxA.createLinearGradient(c * cw, 0, (c + 1) * cw, 0);
+      gA.addColorStop(0, accentHex);
+      gA.addColorStop(0.5, baseHex);
+      gA.addColorStop(1, accentHex);
+      ctxA.fillStyle = gA;
+      ctxA.fillRect(c * cw, 0, cw, size);
+
+      const gB = ctxB.createLinearGradient(c * cw, 0, (c + 1) * cw, 0);
+      gB.addColorStop(0, '#3a3a3a');
+      gB.addColorStop(0.5, '#f0f0f0');
+      gB.addColorStop(1, '#3a3a3a');
+      ctxB.fillStyle = gB;
+      ctxB.fillRect(c * cw, 0, cw, size);
+    }
+    // Horizontal bamboo node rings
+    for (let y = size / 4; y < size; y += size / 2) {
+      ctxA.fillStyle = 'rgba(0,0,0,0.22)';
+      ctxA.fillRect(0, y - 5, size, 10);
+      ctxA.fillStyle = 'rgba(255,255,255,0.14)';
+      ctxA.fillRect(0, y - 10, size, 4);
+      ctxB.fillStyle = '#ffffff';
+      ctxB.fillRect(0, y - 6, size, 12);
+    }
+  } else if (patternName === 'imperial_checker') {
+    const step = size / 4;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctxA.fillStyle = (r + c) % 2 === 0 ? baseHex : accentHex;
+        ctxA.fillRect(c * step, r * step, step, step);
+        ctxA.strokeStyle = 'rgba(255,240,190,0.22)';
+        ctxA.lineWidth = 3;
+        ctxA.strokeRect(c * step + 4, r * step + 4, step - 8, step - 8);
+        ctxB.fillStyle = (r + c) % 2 === 0 ? '#e0e0e0' : '#a8a8a8';
+        ctxB.fillRect(c * step + 2, r * step + 2, step - 4, step - 4);
+      }
+    }
+  } else {
+    // Traditional subtle fluted ceramic glaze ribs
+    const ribs = 6;
+    const rw = size / ribs;
+    for (let i = 0; i < ribs; i++) {
+      const gA = ctxA.createLinearGradient(i * rw, 0, (i + 1) * rw, 0);
+      gA.addColorStop(0, accentHex);
+      gA.addColorStop(0.5, baseHex);
+      gA.addColorStop(1, accentHex);
+      ctxA.fillStyle = gA;
+      ctxA.fillRect(i * rw, 0, rw, size);
+
+      const gB = ctxB.createLinearGradient(i * rw, 0, (i + 1) * rw, 0);
+      gB.addColorStop(0, '#505050');
+      gB.addColorStop(0.5, '#e8e8e8');
+      gB.addColorStop(1, '#505050');
+      ctxB.fillStyle = gB;
+      ctxB.fillRect(i * rw, 0, rw, size);
+    }
+    // Faint horizontal overlap line
+    ctxA.fillStyle = 'rgba(0,0,0,0.16)';
+    ctxA.fillRect(0, size * 0.5 - 2, size, 4);
+    ctxB.fillStyle = '#383838';
+    ctxB.fillRect(0, size * 0.5 - 3, size, 6);
+  }
+  return { cAlbedo, cBump };
+}
+
+function createLotusMedallionTextures(baseHex = '#d89a2a', accentHex = '#9e6c16', size = 256) {
+  const cAlbedo = makeCanvas(size);
+  const cBump = makeCanvas(size);
+  const ctxA = cAlbedo.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const R = size * 0.48;
+
+  ctxA.fillStyle = accentHex;
+  ctxA.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#404040';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Outer raised rim
+  ctxA.strokeStyle = baseHex;
+  ctxA.lineWidth = 14;
+  ctxA.beginPath();
+  ctxA.arc(cx, cy, R * 0.88, 0, Math.PI * 2);
+  ctxA.stroke();
+  ctxB.strokeStyle = '#ffffff';
+  ctxB.lineWidth = 14;
+  ctxB.beginPath();
+  ctxB.arc(cx, cy, R * 0.88, 0, Math.PI * 2);
+  ctxB.stroke();
+
+  // 12 outer pearl beads
+  for (let i = 0; i < 12; i++) {
+    const a = (Math.PI * 2 * i) / 12;
+    const bx = cx + Math.cos(a) * R * 0.72;
+    const by = cy + Math.sin(a) * R * 0.72;
+    ctxA.fillStyle = baseHex;
+    ctxA.beginPath();
+    ctxA.arc(bx, by, 7, 0, Math.PI * 2);
+    ctxA.fill();
+    ctxB.fillStyle = '#f0f0f0';
+    ctxB.beginPath();
+    ctxB.arc(bx, by, 7, 0, Math.PI * 2);
+    ctxB.fill();
+  }
+
+  // 8 sculpted lotus petals
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * 2 * i) / 8;
+    ctxA.save();
+    ctxA.translate(cx, cy);
+    ctxA.rotate(a);
+    ctxA.fillStyle = baseHex;
+    ctxA.beginPath();
+    ctxA.ellipse(R * 0.36, 0, R * 0.22, R * 0.095, 0, 0, Math.PI * 2);
+    ctxA.fill();
+    ctxA.restore();
+
+    ctxB.save();
+    ctxB.translate(cx, cy);
+    ctxB.rotate(a);
+    ctxB.fillStyle = '#ffffff';
+    ctxB.beginPath();
+    ctxB.ellipse(R * 0.36, 0, R * 0.22, R * 0.095, 0, 0, Math.PI * 2);
+    ctxB.fill();
+    ctxB.restore();
+  }
+
+  // Center seed boss
+  ctxA.fillStyle = baseHex;
+  ctxA.beginPath();
+  ctxA.arc(cx, cy, R * 0.16, 0, Math.PI * 2);
+  ctxA.fill();
+  ctxB.fillStyle = '#ffffff';
+  ctxB.beginPath();
+  ctxB.arc(cx, cy, R * 0.16, 0, Math.PI * 2);
+  ctxB.fill();
+  return { cAlbedo, cBump };
+}
+
+export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0, tilePattern = 'traditional') {
   const textures = [];
   const track = (t) => {
     textures.push(t);
@@ -289,33 +499,67 @@ export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0) {
       clearcoat: 0.2,
       clearcoatRoughness: 0.3,
     }),
-    tile_ibushi: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#4a5058'),
-      bumpMap: graniteBump,
-      bumpScale: 0.018,
-      roughness: 0.44,
-      metalness: 0.26,
-      clearcoat: 0.26,
-      clearcoatRoughness: 0.28,
-    }),
-    tile_glazed_gold: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#d89a2a'),
-      bumpMap: marbleBump,
-      bumpScale: 0.008,
-      roughness: 0.20,
-      metalness: 0.10,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.10,
-    }),
-    tile_glazed_jade: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#1e6e52'),
-      bumpMap: marbleBump,
-      bumpScale: 0.008,
-      roughness: 0.22,
-      metalness: 0.08,
-      clearcoat: 0.82,
-      clearcoatRoughness: 0.12,
-    }),
+    // Patterned roof tiles & embossed lotus eave medallions
+    tile_ibushi: (() => {
+      const tp = createTilePatternTextures(tilePattern, '#545b64', '#2e3338', 256);
+      const map = track(configureTexture(tp.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(tp.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({
+        map,
+        bumpMap: bump,
+        bumpScale: 0.038,
+        roughness: 0.42,
+        metalness: 0.24,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.26,
+      });
+    })(),
+    tile_glazed_gold: (() => {
+      const tp = createTilePatternTextures(tilePattern, '#e2a830', '#9e6814', 256);
+      const map = track(configureTexture(tp.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(tp.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({
+        map,
+        bumpMap: bump,
+        bumpScale: 0.032,
+        roughness: 0.20,
+        metalness: 0.12,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.10,
+      });
+    })(),
+    tile_glazed_jade: (() => {
+      const tp = createTilePatternTextures(tilePattern, '#24805f', '#104a36', 256);
+      const map = track(configureTexture(tp.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(tp.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({
+        map,
+        bumpMap: bump,
+        bumpScale: 0.032,
+        roughness: 0.22,
+        metalness: 0.08,
+        clearcoat: 0.82,
+        clearcoatRoughness: 0.12,
+      });
+    })(),
+    tile_endcap_ibushi: (() => {
+      const lm = createLotusMedallionTextures('#6d7682', '#2f343a', 256);
+      const map = track(configureTexture(lm.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(lm.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.045, roughness: 0.40, metalness: 0.28, clearcoat: 0.3 });
+    })(),
+    tile_endcap_gold: (() => {
+      const lm = createLotusMedallionTextures('#f0bd42', '#9e6814', 256);
+      const map = track(configureTexture(lm.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(lm.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.042, roughness: 0.20, metalness: 0.18, clearcoat: 0.85 });
+    })(),
+    tile_endcap_jade: (() => {
+      const lm = createLotusMedallionTextures('#32a079', '#104a36', 256);
+      const map = track(configureTexture(lm.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(lm.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.042, roughness: 0.22, metalness: 0.14, clearcoat: 0.82 });
+    })(),
     plaster_shikkui: new THREE.MeshStandardMaterial({
       map: plasterMap,
       bumpMap: plasterBump,

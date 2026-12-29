@@ -43,6 +43,7 @@ export function generateTempleHall({
   wallHeight = 4.0,
   doubleEave = false,
   tileDensity = 0.85,
+  tilePattern = 'traditional',
   pillarSegments = 48,
   seed = 77,
   mats,
@@ -285,10 +286,10 @@ export function generateTempleHall({
     group.add(createBox(0.20, 0.036, 0.024, matGold, [gx, plY - 0.10, plZ + 0.105], plRot));
   }
 
-  // Perimeter dougong brackets
-  placeBracketsPerimeter(group, hx, hz, yTop + 0.02, bayWidth * 0.5, style, matWood, 1.0);
+  // Perimeter dougong brackets seated flush on top of the frieze beam
+  placeBracketsPerimeter(group, hx, hz, yTop + 0.24, bayWidth * 0.5, style, matWood, 1.0);
 
-  // Curved 3D-tiled hip roof
+  // Curved 3D-tiled hip roof seated solidly onto bracket tops
   const overhang = 2.15;
   const roofH = Math.max(3.2, wZ * 0.44);
   let ridgeY = yTop;
@@ -298,11 +299,12 @@ export function generateTempleHall({
       halfZ: hz + overhang,
       ridgeHalfX: Math.max(1.6, hx * 0.58) * 1.15,
       roofHeight: roofH * 0.45,
-      yEave: yTop + 0.36,
+      yEave: yTop + 0.56,
       style,
       mats,
       seed,
       tileDensity,
+      tilePattern,
     });
     group.add(lowRoof.group);
     const upHX = hx * 0.78;
@@ -310,17 +312,18 @@ export function generateTempleHall({
     const upBot = yTop + roofH * 0.38;
     const upH = 1.65;
     group.add(createBox(upHX * 2, upH, upHZ * 2, matWall, [0, upBot + upH * 0.5, 0]));
-    placeBracketsPerimeter(group, upHX, upHZ, upBot + upH - 0.12, bayWidth * 0.55, style, matWood, 0.82);
+    placeBracketsPerimeter(group, upHX, upHZ, upBot + upH - 0.06, bayWidth * 0.55, style, matWood, 0.82);
     const upRoof = buildCurvedRoof({
       halfX: upHX + 1.85,
       halfZ: upHZ + 1.85,
       ridgeHalfX: Math.max(1.2, upHX * 0.62),
       roofHeight: roofH * 0.92,
-      yEave: upBot + upH + 0.24,
+      yEave: upBot + upH + 0.30,
       style,
       mats,
       seed: seed + 51,
       tileDensity,
+      tilePattern,
       gableStyle: true,
       hangingBells: true,
     });
@@ -332,11 +335,12 @@ export function generateTempleHall({
       halfZ: hz + overhang,
       ridgeHalfX: Math.max(1.6, hx * 0.58),
       roofHeight: roofH,
-      yEave: yTop + 0.38,
+      yEave: yTop + 0.56,
       style,
       mats,
       seed,
       tileDensity,
+      tilePattern,
       gableStyle: true,
       hangingBells: true,
     });
@@ -351,6 +355,7 @@ export function generatePagoda({
   styleName = 'japanese',
   tiers = 5,
   tileDensity = 0.85,
+  tilePattern = 'traditional',
   pillarSegments = 48,
   seed = 42,
   mats,
@@ -400,7 +405,7 @@ export function generatePagoda({
       }
     }
 
-    // Balcony railing on upper tiers
+    // Balcony railing on upper tiers with vertical posts connecting handrail to deck
     if (t > 0) {
       const bW = w + 0.9;
       const bHW = bW * 0.5;
@@ -408,6 +413,19 @@ export function generatePagoda({
       for (const s of [-1, 1]) {
         group.add(createBox(bW, 0.08, 0.08, matWood, [0, curY + 0.72, s * bHW]));
         group.add(createBox(0.08, 0.08, bW, matWood, [s * bHW, curY + 0.72, 0]));
+        group.add(createBox(bW, 0.06, 0.06, matWood, [0, curY + 0.36, s * bHW]));
+        group.add(createBox(0.06, 0.06, bW, matWood, [s * bHW, curY + 0.36, 0]));
+      }
+      // Corner & intermediate vertical posts anchoring rails to deck
+      const nPosts = 4;
+      for (let pi = 0; pi <= nPosts; pi++) {
+        const off = -bHW + bW * (pi / nPosts);
+        for (const s of [-1, 1]) {
+          group.add(createBox(0.09, 0.68, 0.09, matWood, [off, curY + 0.40, s * bHW]));
+          if (pi > 0 && pi < nPosts) {
+            group.add(createBox(0.09, 0.68, 0.09, matWood, [s * bHW, curY + 0.40, off]));
+          }
+        }
       }
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
@@ -417,7 +435,7 @@ export function generatePagoda({
     }
 
     const yEave = curY + floorH;
-    placeBracketsPerimeter(group, hw, hw, yEave - 0.08, Math.max(1.0, w / 3.2), style, matWood, scale * 0.85);
+    placeBracketsPerimeter(group, hw, hw, yEave - 0.04, Math.max(1.0, w / 3.2), style, matWood, scale * 0.85);
     const roofH = (t === tiers - 1 ? 2.45 : 1.72) * scale;
     const overhang = 1.9 * Math.pow(0.92, t);
     const r = buildCurvedRoof({
@@ -425,11 +443,12 @@ export function generatePagoda({
       halfZ: hw + overhang,
       ridgeHalfX: 0.05,
       roofHeight: roofH,
-      yEave: yEave + 0.28,
+      yEave: yEave + 0.34,
       style,
       mats,
       seed: seed + t * 31,
       tileDensity: tileDensity * (t === 0 ? 0.95 : 0.78),
+      tilePattern,
       hangingBells: true,
     });
     group.add(r.group);
@@ -457,6 +476,7 @@ export function generateGate({
   width = 5.2,
   height = 6.2,
   tileDensity = 0.85,
+  tilePattern = 'traditional',
   pillarSegments = 48,
   seed = 12,
   shrineApproach = true,
@@ -467,7 +487,7 @@ export function generateGate({
   group.name = `Gate_${style.name}`;
 
   if (style.name.startsWith('chinese')) {
-    return buildPaifang(group, width, height, style, mats, tileDensity, pillarSegments, seed);
+    return buildPaifang(group, width, height, style, mats, tileDensity, tilePattern, pillarSegments, seed);
   }
   return buildTorii(group, width, height, style, mats, pillarSegments, shrineApproach, seed);
 }
@@ -675,37 +695,55 @@ function buildTorii(group, width, height, style, mats, pillarSegments, shrineApp
   return { group, totalHeight: height + 1.25, radius: shrineApproach ? 11.5 : 6.2 };
 }
 
-function buildPaifang(group, width, height, style, mats, tileDensity, pillarSegments, seed) {
+function buildPaifang(group, width, height, style, mats, tileDensity, tilePattern, pillarSegments, seed) {
   const matWood = mats[style.woodPrimary];
   const matStone = mats[style.foundation];
   const matFrieze = mats.wood_painted_teal;
+  const matGold = mats.metal_gold_leaf;
   const cSpan = width * 0.52;
   const sSpan = width * 0.34;
   const xs = [-(cSpan * 0.5 + sSpan), -cSpan * 0.5, cSpan * 0.5, cSpan * 0.5 + sSpan];
-  const hs = [height * 0.78, height, height, height * 0.78];
+  const hs = [height * 0.80, height, height, height * 0.80];
 
   xs.forEach((x, idx) => {
     const h = hs[idx];
     group.add(createBox(0.72, 0.85, 1.35, matStone, [x, 0.425, 0]));
     group.add(createEntasisPillar({ radiusBottom: 0.22, radiusTop: 0.19, height: h, material: matWood, segments: pillarSegments, pos: [x, h * 0.5, 0] }));
   });
-  group.add(createBox(cSpan + 0.4, 0.34, 0.28, matWood, [0, height * 0.80, 0]));
-  group.add(createBox(cSpan - 0.5, 0.62, 0.20, matFrieze, [0, height * 0.90, 0]));
+
+  // Center bay: lower crossbeam + tight frieze panel + upper lintel beam (zero gaps into pillars!)
+  const cLowY = height * 0.78;
+  const cHighY = height * 0.96;
+  group.add(createBox(cSpan + 0.24, 0.28, 0.28, matWood, [0, cLowY, 0]));
+  group.add(createBox(cSpan + 0.14, cHighY - cLowY, 0.20, matFrieze, [0, (cLowY + cHighY) * 0.5, 0]));
+  group.add(createBox(cSpan + 0.34, 0.24, 0.30, matWood, [0, cHighY, 0]));
+  addRectTrim(group, 0, (cLowY + cHighY) * 0.5, 0.11, cSpan - 0.52, (cHighY - cLowY) * 0.66, 0.03, 0.025, matGold, 'Z');
+
+  // Side bays: lower crossbeam + tight frieze panel + upper lintel beam
   for (const sx of [-1, 1]) {
     const cx = sx * (cSpan * 0.5 + sSpan * 0.5);
-    group.add(createBox(sSpan + 0.3, 0.28, 0.24, matWood, [cx, height * 0.66, 0]));
-    group.add(createBox(sSpan - 0.3, 0.48, 0.18, matFrieze, [cx, height * 0.73, 0]));
+    const sLowY = height * 0.62;
+    const sHighY = height * 0.77;
+    group.add(createBox(sSpan + 0.24, 0.24, 0.26, matWood, [cx, sLowY, 0]));
+    group.add(createBox(sSpan + 0.14, sHighY - sLowY, 0.18, matFrieze, [cx, (sLowY + sHighY) * 0.5, 0]));
+    group.add(createBox(sSpan + 0.28, 0.20, 0.28, matWood, [cx, sHighY, 0]));
+    addRectTrim(group, cx, (sLowY + sHighY) * 0.5, 0.10, sSpan - 0.42, (sHighY - sLowY) * 0.62, 0.026, 0.022, matGold, 'Z');
   }
+
+  // Dougong brackets seated solidly on top of upper lintel under the central roof
+  placeBracketsPerimeter(group, cSpan * 0.5, 0.32, cHighY + 0.08, cSpan * 0.48, style, matWood, 0.78);
+
   const r = buildCurvedRoof({
     halfX: cSpan * 0.5 + 1.25,
     halfZ: 1.45,
     ridgeHalfX: cSpan * 0.42,
     roofHeight: 1.55,
-    yEave: height + 0.14,
+    yEave: cHighY + 0.46,
     style,
     mats,
     seed,
     tileDensity,
+    tilePattern,
     hangingBells: true,
   });
   group.add(r.group);
@@ -715,6 +753,7 @@ function buildPaifang(group, width, height, style, mats, tileDensity, pillarSegm
 export function generatePavilion({
   styleName = 'japanese',
   tileDensity = 0.85,
+  tilePattern = 'traditional',
   pillarSegments = 48,
   seed = 33,
   mats,
@@ -749,13 +788,19 @@ export function generatePavilion({
     }
   }
 
-  // Open side railings (leaving front +Z stair opening)
+  // Open side & back railings WITH vertical posts anchoring rails solidly to floor deck
   for (const sx of [-1, 1]) {
     group.add(createBox(0.10, 0.08, w - 0.4, matWood, [sx * (hw - 0.18), yFloor + 0.72, 0]));
     group.add(createBox(0.10, 0.06, w - 0.4, matWood, [sx * (hw - 0.18), yFloor + 0.36, 0]));
+    for (const pz of [-1.0, 0.0, 1.0]) {
+      group.add(createBox(0.08, 0.72, 0.08, matWood, [sx * (hw - 0.18), yFloor + 0.36, pz]));
+    }
   }
   group.add(createBox(w - 0.4, 0.08, 0.10, matWood, [0, yFloor + 0.72, -(hw - 0.18)]));
   group.add(createBox(w - 0.4, 0.06, 0.10, matWood, [0, yFloor + 0.36, -(hw - 0.18)]));
+  for (const px of [-1.0, 0.0, 1.0]) {
+    group.add(createBox(0.08, 0.72, 0.08, matWood, [px, yFloor + 0.36, -(hw - 0.18)]));
+  }
 
   // Top beams + brackets + pyramidal tiled roof + bronze finial + flanking stone lanterns
   const yTop = yFloor + colH;
@@ -763,18 +808,19 @@ export function generatePavilion({
     group.add(createBox(w, 0.26, 0.24, matWood, [0, yTop - 0.10, s * (hw - 0.18)]));
     group.add(createBox(0.24, 0.26, w, matWood, [s * (hw - 0.18), yTop - 0.10, 0]));
   }
-  placeBracketsPerimeter(group, hw - 0.18, hw - 0.18, yTop + 0.02, 2.0, style, matWood, 0.82);
+  placeBracketsPerimeter(group, hw - 0.18, hw - 0.18, yTop - 0.02, 2.0, style, matWood, 0.82);
 
   const roof = buildCurvedRoof({
     halfX: hw + 1.85,
     halfZ: hw + 1.85,
     ridgeHalfX: 0.04,
     roofHeight: 2.35,
-    yEave: yTop + 0.28,
+    yEave: yTop + 0.36,
     style,
     mats,
     seed,
     tileDensity,
+    tilePattern,
     hangingBells: true,
   });
   group.add(roof.group);
@@ -789,6 +835,7 @@ export function generatePavilion({
 export function generateCourtyard({
   styleName = 'japanese',
   tileDensity = 0.72,
+  tilePattern = 'traditional',
   pillarSegments = 48,
   seed = 108,
   mats,
@@ -802,6 +849,7 @@ export function generateCourtyard({
     baysX: 5,
     baysZ: 3,
     tileDensity,
+    tilePattern,
     pillarSegments,
     seed,
     mats,
@@ -815,6 +863,7 @@ export function generateCourtyard({
     width: 5.4,
     height: 6.0,
     tileDensity: tileDensity * 0.85,
+    tilePattern,
     pillarSegments,
     seed: seed + 5,
     shrineApproach: false,

@@ -22,6 +22,7 @@ const el = {
   doubleEave: document.getElementById('chk-double-eave'),
   tiers: document.getElementById('range-tiers'),
   valTiers: document.getElementById('val-tiers'),
+  tilePattern: document.getElementById('select-tile-pattern'),
   tiles: document.getElementById('range-tiles'),
   valTiles: document.getElementById('val-tiles'),
   pillars: document.getElementById('range-pillars'),
@@ -143,6 +144,7 @@ function rebuildArchitecture(resetCamera = true) {
   const arch = el.archetype.value;
   const styleName = el.style.value;
   const style = getStyle(styleName);
+  const tilePattern = el.tilePattern.value;
   const tileDensity = parseFloat(el.tiles.value);
   const pillarSegments = parseInt(el.pillars.value, 10);
   const seed = parseInt(el.seed.value, 10) || 42;
@@ -155,20 +157,20 @@ function rebuildArchitecture(resetCamera = true) {
   el.valTiles.textContent = tileDensity.toFixed(2);
   el.valPillars.textContent = `${pillarSegments}`;
 
-  currentMats = createMaterialLibrary(style.weathering, style.shojiEmission);
+  currentMats = createMaterialLibrary(style.weathering, style.shojiEmission, tilePattern);
   studio.ground.material = currentMats.ground_gravel;
 
   let built;
   if (arch === 'pagoda') {
-    built = generatePagoda({ styleName, tiers, tileDensity, pillarSegments, seed, mats: currentMats });
+    built = generatePagoda({ styleName, tiers, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
   } else if (arch === 'gate') {
-    built = generateGate({ styleName, tileDensity, pillarSegments, seed, shrineApproach: true, mats: currentMats });
+    built = generateGate({ styleName, tileDensity, tilePattern, pillarSegments, seed, shrineApproach: true, mats: currentMats });
   } else if (arch === 'pavilion') {
-    built = generatePavilion({ styleName, tileDensity, pillarSegments, seed, mats: currentMats });
+    built = generatePavilion({ styleName, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
   } else if (arch === 'courtyard') {
-    built = generateCourtyard({ styleName, tileDensity, pillarSegments, seed, mats: currentMats });
+    built = generateCourtyard({ styleName, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
   } else {
-    built = generateTempleHall({ styleName, baysX, baysZ: 3, doubleEave, tileDensity, pillarSegments, seed, mats: currentMats });
+    built = generateTempleHall({ styleName, baysX, baysZ: 3, doubleEave, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
   }
 
   currentGroup = built.group;
@@ -194,6 +196,7 @@ el.archetype.addEventListener('change', () => {
   rebuildArchitecture(true);
 });
 el.style.addEventListener('change', () => rebuildArchitecture(false));
+el.tilePattern.addEventListener('change', () => rebuildArchitecture(false));
 el.bays.addEventListener('input', () => rebuildArchitecture(false));
 el.doubleEave.addEventListener('change', () => rebuildArchitecture(false));
 el.tiers.addEventListener('input', () => rebuildArchitecture(false));

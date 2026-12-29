@@ -106,21 +106,35 @@ export function createPlinth({
 }
 
 /**
- * Build a multi-tier dougong / tokyo bracket cluster group.
+ * Build a multi-tier dougong / tokyo bracket cluster group with zero floating gaps.
  */
 export function createBracketCluster(width, depth, height, layers, material) {
   const g = new THREE.Group();
-  const baseBlock = createBox(width * 0.44, height * 0.26, depth * 0.44, material, [0, height * 0.13, 0]);
-  g.add(baseBlock);
+  // Solid base bearing block (dou) seated cleanly from y = 0..0.24*h
+  g.add(createBox(width * 0.44, height * 0.24, depth * 0.44, material, [0, height * 0.12, 0]));
+  // Continuous central vertical spine connecting every tier from base to top
+  g.add(createBox(width * 0.20, height, depth * 0.22, material, [0, height * 0.5, depth * 0.04]));
+
+  const armThick = height * 0.15;
+  const blockH = height * 0.11;
   for (let l = 0; l < layers; l++) {
-    const f = (l + 1) / layers;
-    const ly = height * (0.28 + 0.62 * f);
-    const armW = width * (0.68 + 0.34 * f);
-    const armD = depth * (0.48 + 0.52 * f);
-    g.add(createBox(armW, height * 0.13, depth * 0.16, material, [0, ly, armD * 0.18]));
-    g.add(createBox(width * 0.16, height * 0.13, armD, material, [0, ly, armD * 0.22]));
+    const f = l / Math.max(1, layers);
+    const fTop = (l + 1) / Math.max(1, layers);
+    const yArmBottom = height * (0.24 + f * 0.61);
+    const yArmCenter = yArmBottom + armThick * 0.5;
+    const armW = width * (0.64 + 0.38 * fTop);
+    const armD = depth * (0.48 + 0.52 * fTop);
+    const zOff = armD * 0.16;
+
+    // Cross-arms (gong) in X and Z intersecting the central spine solidly
+    g.add(createBox(armW, armThick, depth * 0.18, material, [0, yArmCenter, zOff]));
+    g.add(createBox(width * 0.18, armThick, armD, material, [0, yArmCenter, zOff]));
+
+    // Bearing blocks (dou) resting flush directly on top of the arm
+    const yBlkCenter = yArmBottom + armThick + blockH * 0.5;
+    g.add(createBox(width * 0.18, blockH, depth * 0.18, material, [0, yBlkCenter, zOff]));
     for (const s of [-1, 1]) {
-      g.add(createBox(width * 0.16, height * 0.12, depth * 0.16, material, [s * armW * 0.40, ly + height * 0.08, armD * 0.18]));
+      g.add(createBox(width * 0.17, blockH, depth * 0.17, material, [s * armW * 0.38, yBlkCenter, zOff]));
     }
   }
   return g;
