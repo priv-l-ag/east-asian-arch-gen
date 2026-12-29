@@ -75,7 +75,11 @@ export function createStudioScene(canvas) {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.maxPolarAngle = Math.PI * 0.492;
+  controls.enableRotate = true;
+  controls.enableZoom = true;
+  controls.enablePan = true;
+  controls.rotateSpeed = 0.85;
+  controls.maxPolarAngle = Math.PI * 0.62;
   controls.minDistance = 2.5;
   controls.maxDistance = 90;
   controls.target.set(0, 3.2, 0);
@@ -161,10 +165,21 @@ export function createStudioScene(canvas) {
   // Smooth camera transition state
   let camGoal = null;
   let targetGoal = null;
+  let camLerpElapsed = 0;
+
+  const cancelCameraTransition = () => {
+    camGoal = null;
+    targetGoal = null;
+    camLerpElapsed = 0;
+  };
+  controls.addEventListener('start', cancelCameraTransition);
+  canvas.addEventListener('pointerdown', cancelCameraTransition);
+  canvas.addEventListener('wheel', cancelCameraTransition, { passive: true });
 
   const setCameraPreset = (pos, target) => {
     camGoal = new THREE.Vector3(...pos);
     targetGoal = new THREE.Vector3(...target);
+    camLerpElapsed = 0;
   };
 
   const onResize = () => {
@@ -176,15 +191,19 @@ export function createStudioScene(canvas) {
 
   const update = (dt) => {
     if (camGoal && targetGoal) {
+      camLerpElapsed += dt;
       const k = 1 - Math.exp(-dt * 5.0);
       camera.position.lerp(camGoal, k);
       controls.target.lerp(targetGoal, k);
-      if (camera.position.distanceTo(camGoal) < 0.05 && controls.target.distanceTo(targetGoal) < 0.05) {
-        camGoal = null;
-        targetGoal = null;
+      if (
+        (camera.position.distanceTo(camGoal) < 0.05 && controls.target.distanceTo(targetGoal) < 0.05) ||
+        camLerpElapsed > 1.2
+      ) {
+        cancelCameraTransition();
       }
     }
     controls.update();
+    if (camera.position.y < 0.35) camera.position.y = 0.35;
     renderer.render(scene, camera);
   };
 

@@ -298,12 +298,14 @@ export function generateTempleHall({
   // Perimeter dougong brackets seated flush on top of the frieze beam
   placeBracketsPerimeter(group, hx, hz, yTop + 0.24, bayWidth * 0.5, style, matWood, 1.0);
 
-  // Continuous eave purlin beams (keta) resting directly on dougong brackets + solid attic/ceiling enclosure
+  // Continuous timber keta eave purlin beams resting directly on dougong brackets + clean soffit/attic enclosure
   for (const side of [-1, 1]) {
-    group.add(createBox(wX + 0.90, 0.22, 0.26, matDark, [0, yTop + 0.72, side * (hz + 0.14)]));
-    group.add(createBox(0.26, 0.22, wZ + 0.90, matDark, [side * (hx + 0.14), yTop + 0.72, 0]));
+    group.add(createBox(wX + 0.64, 0.18, 0.24, matWood, [0, yTop + 0.72, side * (hz + 0.16)]));
+    group.add(createBox(0.24, 0.18, wZ + 0.64, matWood, [side * (hx + 0.16), yTop + 0.72, 0]));
   }
-  group.add(createBox(wX - 0.10, 1.10, wZ - 0.10, matDark, [0, yTop + 0.73, 0]));
+  group.add(createBox(wX + 0.36, 0.14, wZ + 0.36, matDark, [0, yTop + 0.26, 0]));
+  group.add(createBox(wX - 0.48, 0.68, wZ - 0.48, matDark, [0, yTop + 0.62, 0]));
+  group.add(createBox(Math.max(1.0, wX - 1.8), 0.90, Math.max(1.0, wZ - 1.8), matDark, [0, yTop + 1.15, 0]));
 
   // Curved 3D-tiled hip roof seated solidly onto bracket tops
   const overhang = 2.15;
@@ -315,7 +317,7 @@ export function generateTempleHall({
       halfZ: hz + overhang,
       ridgeHalfX: Math.max(1.6, hx * 0.58) * 1.15,
       roofHeight: roofH * 0.45,
-      yEave: yTop + 0.56,
+      yEave: yTop + 0.16,
       style,
       mats,
       seed,
@@ -334,7 +336,7 @@ export function generateTempleHall({
       halfZ: upHZ + 1.85,
       ridgeHalfX: Math.max(1.2, upHX * 0.62),
       roofHeight: roofH * 0.92,
-      yEave: upBot + upH + 0.30,
+      yEave: upBot + upH - 0.04,
       style,
       mats,
       seed: seed + 51,
@@ -351,7 +353,7 @@ export function generateTempleHall({
       halfZ: hz + overhang,
       ridgeHalfX: Math.max(1.6, hx * 0.58),
       roofHeight: roofH,
-      yEave: yTop + 0.56,
+      yEave: yTop + 0.16,
       style,
       mats,
       seed,
@@ -826,14 +828,18 @@ export function generatePavilion({
     group.add(createBox(0.24, 0.26, w, matWood, [s * (hw - 0.18), yTop - 0.10, 0]));
   }
   placeBracketsPerimeter(group, hw - 0.18, hw - 0.18, yTop - 0.02, 2.0, style, matWood, 0.82);
-  group.add(createBox(w - 0.30, 0.80, w - 0.30, matDark, [0, yTop + 0.38, 0]));
+  for (const s of [-1, 1]) {
+    group.add(createBox(w + 0.24, 0.16, 0.20, matWood, [0, yTop + 0.40, s * (hw - 0.18)]));
+    group.add(createBox(0.20, 0.16, w + 0.24, matWood, [s * (hw - 0.18), yTop + 0.40, 0]));
+  }
+  group.add(createBox(w - 0.42, 0.14, w - 0.42, matDark, [0, yTop + 0.32, 0]));
 
   const roof = buildCurvedRoof({
     halfX: hw + 1.85,
     halfZ: hw + 1.85,
     ridgeHalfX: 0.04,
     roofHeight: 2.35,
-    yEave: yTop + 0.36,
+    yEave: yTop - 0.12,
     style,
     mats,
     seed,

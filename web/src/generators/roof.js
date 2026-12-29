@@ -165,8 +165,8 @@ export function buildCurvedRoof({
   // Helper: true concave U-shaped curved pan trough (recessed water channel between barrel ribs)
   const buildConcavePanGeo = (w, len) => {
     const segs = 6;
-    const thick = 0.022;
-    const depth = 0.055;
+    const thick = 0.020;
+    const depth = 0.042;
     const pos = [];
     const uvs = [];
     const idx = [];
@@ -207,6 +207,185 @@ export function buildCurvedRoof({
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Helper: thin-walled tapered semicircular barrel arch shell (zero flat disc end-caps!)
+  const buildBarrelArchGeo = (rTop, rBot, len, thick = 0.022, segs = 10) => {
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    const hz = len * 0.5;
+    const n = segs + 1;
+    const pushV = (x, y, z, u, v) => {
+      pos.push(x, y, z);
+      uvs.push(u, v);
+    };
+    const rTopIn = Math.max(0.005, rTop - thick);
+    const rBotIn = Math.max(0.005, rBot - thick);
+    // 0..n-1 outer lower (-hz), n..2n-1 outer upper (+hz)
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const th = t * Math.PI;
+      pushV(Math.cos(th) * rBot, Math.sin(th) * rBot, -hz, t, 0);
+    }
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const th = t * Math.PI;
+      pushV(Math.cos(th) * rTop, Math.sin(th) * rTop, hz, t, 1);
+    }
+    // 2n..3n-1 inner lower (-hz), 3n..4n-1 inner upper (+hz)
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const th = t * Math.PI;
+      pushV(Math.cos(th) * rBotIn, Math.sin(th) * rBotIn, -hz, t, 0);
+    }
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const th = t * Math.PI;
+      pushV(Math.cos(th) * rTopIn, Math.sin(th) * rTopIn, hz, t, 1);
+    }
+    for (let i = 0; i < segs; i++) {
+      const oL0 = i;
+      const oL1 = i + 1;
+      const oU0 = n + i;
+      const oU1 = n + i + 1;
+      const iL0 = 2 * n + i;
+      const iL1 = 2 * n + i + 1;
+      const iU0 = 3 * n + i;
+      const iU1 = 3 * n + i + 1;
+      // Outer arc (+Y outward)
+      idx.push(oL0, oL1, oU1, oL0, oU1, oU0);
+      // Inner arc (inward)
+      idx.push(iL0, iU1, iL1, iL0, iU0, iU1);
+      // Lower crescent lip (-Z outward)
+      idx.push(oL0, iL0, iL1, oL0, iL1, oL1);
+      // Upper crescent lip (+Z outward)
+      idx.push(oU0, iU1, iU0, oU0, oU1, iU1);
+    }
+    // Bottom side edges (-Y outward)
+    idx.push(n, 2 * n, 0, n, 3 * n, 2 * n);
+    idx.push(n + segs, segs, 2 * n + segs, n + segs, 2 * n + segs, 3 * n + segs);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Helper: thin-walled bamboo barrel arch with 2 subtle raised node rings (zero flat disc caps!)
+  const buildBambooBarrelGeo = (rMain, len, thick = 0.022, segs = 10) => {
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    const n = segs + 1;
+    const zStops = [
+      [-len * 0.5, 0.96],
+      [-len * 0.24, 0.98],
+      [-len * 0.18, 1.12],
+      [-len * 0.12, 0.98],
+      [len * 0.12, 0.98],
+      [len * 0.18, 1.12],
+      [len * 0.24, 0.98],
+      [len * 0.5, 0.96],
+    ];
+    const m = zStops.length;
+    const pushV = (x, y, z, u, v) => {
+      pos.push(x, y, z);
+      uvs.push(u, v);
+    };
+    // Outer rings: 0 .. m*n-1
+    for (let r = 0; r < m; r++) {
+      const [z, mult] = zStops[r];
+      const rad = rMain * mult;
+      const vCoord = r / (m - 1);
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const th = t * Math.PI;
+        pushV(Math.cos(th) * rad, Math.sin(th) * rad, z, t, vCoord);
+      }
+    }
+    const inOff = m * n;
+    // Inner rings: inOff .. 2*m*n-1
+    for (let r = 0; r < m; r++) {
+      const [z, mult] = zStops[r];
+      const rad = Math.max(0.005, rMain * mult - thick);
+      const vCoord = r / (m - 1);
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const th = t * Math.PI;
+        pushV(Math.cos(th) * rad, Math.sin(th) * rad, z, t, vCoord);
+      }
+    }
+    for (let r = 0; r < m - 1; r++) {
+      for (let i = 0; i < segs; i++) {
+        const oL0 = r * n + i;
+        const oL1 = oL0 + 1;
+        const oU0 = (r + 1) * n + i;
+        const oU1 = oU0 + 1;
+        idx.push(oL0, oL1, oU1, oL0, oU1, oU0);
+
+        const iL0 = inOff + oL0;
+        const iL1 = inOff + oL1;
+        const iU0 = inOff + oU0;
+        const iU1 = inOff + oU1;
+        idx.push(iL0, iU1, iL1, iL0, iU0, iU1);
+      }
+      // Bottom side edges (-Y outward)
+      const oL0 = r * n;
+      const oU0 = (r + 1) * n;
+      idx.push(oU0, inOff + oL0, oL0, oU0, inOff + oU0, inOff + oL0);
+      const oL1 = r * n + segs;
+      const oU1 = (r + 1) * n + segs;
+      idx.push(oU1, oL1, inOff + oL1, oU1, inOff + oL1, inOff + oU1);
+    }
+    // Lower (-Z) and upper (+Z) crescent lips
+    const lastR = (m - 1) * n;
+    for (let i = 0; i < segs; i++) {
+      idx.push(i, inOff + i, inOff + i + 1, i, inOff + i + 1, i + 1);
+      idx.push(lastR + i, inOff + lastR + i + 1, inOff + lastR + i, lastR + i, lastR + i + 1, inOff + lastR + i + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Helper: fish-scale (uroko) overlapping shingle plate with rounded lower tip (-Z)
+  const buildFishScaleGeo = (w, len, thick = 0.024) => {
+    const hw = w * 0.5;
+    const hl = len * 0.5;
+    const shape = new THREE.Shape();
+    shape.moveTo(-hw, -hl);
+    shape.lineTo(hw, -hl);
+    shape.lineTo(hw, hl - hw);
+    shape.absarc(0, hl - hw, hw, 0, Math.PI, false);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 10 });
+    geo.rotateX(-Math.PI * 0.5);
+    geo.translate(0, -thick * 0.5, 0);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Helper: diamond lattice (lingxing) rhombic shingle plate
+  const buildDiamondTileGeo = (w, len, thick = 0.024) => {
+    const hw = w * 0.5;
+    const hl = len * 0.5;
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -hl);
+    shape.lineTo(hw, 0);
+    shape.lineTo(0, hl);
+    shape.lineTo(-hw, 0);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+    geo.rotateX(-Math.PI * 0.5);
+    geo.translate(0, -thick * 0.5, 0);
     geo.computeVertexNormals();
     return geo;
   };
@@ -261,12 +440,23 @@ export function buildCurvedRoof({
     return geo;
   };
 
-  // 3. Instanced 3D Ceramic Roof Tiles — FIXED column grid for razor-straight alignment
+  // Precompute front dormer footprint so main-roof tiles never poke through it
+  const hasDormer = gableStyle && ridgeHalfX > 0.8;
+  const dormerExp = 1.0 + curv * 1.45;
+  const dormerW = Math.min(3.4, halfZ * 0.56);
+  const dormerHW = dormerW * 0.5;
+  const dormerDepth = 1.95;
+  const dormerVPos = 0.40;
+  const dormerZFront = (1.0 - dormerVPos) * halfZ + 0.35;
+
+  const evalHalfSpan = (vVal, fidx) => evalPt(1.0, vVal, fidx).distanceTo(evalPt(-1.0, vVal, fidx)) * 0.5;
+
+  // 3. Instanced 3D Ceramic Roof Tiles — constant-xOff columns & tangents for razor-straight alignment
   const densityScale = 1.0 / Math.max(0.45, Math.min(1.6, tileDensity));
   const colSp = style.tileColSpacing * densityScale;
   const rowSp = style.tileRowSpacing * densityScale;
-  const jitterRad = (style.tileJitterDeg * 0.35 * Math.PI) / 180;
-  const jPos = style.tileJitterPos * 0.4;
+  const jitterRad = 0.004;
+  const jPos = 0.002;
 
   const barrelMatrices = [];
   const panMatrices = [];
@@ -289,8 +479,19 @@ export function buildCurvedRoof({
 
   const isStaggered = tilePattern === 'fish_scale' || tilePattern === 'diamond';
   const isSangawara = tilePattern === 'sangawara';
-  const overlapPitch = isSangawara ? 0.065 : tilePattern === 'traditional' || tilePattern === 'imperial_checker' ? 0.05 : 0.02;
+  const isFishScale = tilePattern === 'fish_scale';
+  const isDiamond = tilePattern === 'diamond';
+  const overlapPitch = isSangawara
+    ? 0.040
+    : isFishScale
+      ? 0.045
+      : isDiamond
+        ? 0.035
+        : 0.035;
   lapQuat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), overlapPitch);
+
+  const dvTan = 0.02;
+  const barrelNormalOff = isSangawara ? 0.014 : isStaggered ? 0.016 : 0.032;
 
   for (let fidx = 0; fidx < 4; fidx++) {
     const baseSpan = evalPt(1, 0, fidx).distanceTo(evalPt(-1, 0, fidx));
@@ -301,11 +502,8 @@ export function buildCurvedRoof({
     for (let j = 0; j < nRows; j++) {
       const v = (j + 0.35) / nRows;
       if (v > 0.97) continue;
-      const rowL = evalPt(-1.0, v, fidx);
-      const rowR = evalPt(1.0, v, fidx);
-      const rowSpan = rowL.distanceTo(rowR);
-      if (rowSpan < 0.25) continue;
-      const halfSpan = rowSpan * 0.5;
+      const halfSpan = evalHalfSpan(v, fidx);
+      if (halfSpan < 0.125) continue;
       const colShift = isStaggered && j % 2 === 1 ? 0.5 : 0.0;
 
       for (let ci = -maxCols; ci <= maxCols; ci++) {
@@ -314,11 +512,39 @@ export function buildCurvedRoof({
         const u = xOff / Math.max(0.01, halfSpan);
 
         const p = evalPt(u, v, fidx);
-        const pUp = evalPt(u, Math.min(1.0, v + 0.025), fidx);
-        const pRt = evalPt(Math.min(1.0, u + 0.025), v, fidx);
 
-        const tanY = new THREE.Vector3().subVectors(pUp, p).normalize();
-        const tanX = new THREE.Vector3().subVectors(pRt, p).normalize();
+        // Skip main-roof tiles inside the front chidori-hafu dormer footprint
+        if (
+          fidx === 0 &&
+          hasDormer &&
+          Math.abs(p.x) < dormerHW * 1.02 &&
+          p.z < dormerZFront + 0.05 &&
+          p.z > dormerZFront - dormerDepth - 0.25
+        ) {
+          continue;
+        }
+
+        // Compute tanY at CONSTANT xOff (fixes diagonal hip-roof tile twist!)
+        let pA;
+        let pB;
+        if (v > dvTan) {
+          const hsA = evalHalfSpan(v - dvTan, fidx);
+          const uA = THREE.MathUtils.clamp(xOff / Math.max(0.01, hsA), -1, 1);
+          pA = evalPt(uA, v - dvTan, fidx);
+          pB = p;
+        } else {
+          const hsB = evalHalfSpan(v + dvTan, fidx);
+          const uB = THREE.MathUtils.clamp(xOff / Math.max(0.01, hsB), -1, 1);
+          pA = p;
+          pB = evalPt(uB, v + dvTan, fidx);
+        }
+        const tanY = new THREE.Vector3().subVectors(pB, pA).normalize();
+
+        // Compute tanX symmetrically along the eave row
+        const uLt = THREE.MathUtils.clamp((xOff - 0.08) / Math.max(0.01, halfSpan), -1, 1);
+        const uRt = THREE.MathUtils.clamp((xOff + 0.08) / Math.max(0.01, halfSpan), -1, 1);
+        const tanX = new THREE.Vector3().subVectors(evalPt(uRt, v, fidx), evalPt(uLt, v, fidx)).normalize();
+
         const normal = new THREE.Vector3().crossVectors(tanY, tanX).normalize();
         if (normal.y < 0) normal.negate();
         const orthoX = new THREE.Vector3().crossVectors(normal, tanY).normalize();
@@ -334,47 +560,64 @@ export function buildCurvedRoof({
         jitQuat.setFromEuler(jitEuler);
         quat.multiply(lapQuat).multiply(jitQuat);
 
-        const loc = p.clone().addScaledVector(normal, 0.024 + (rng() * 2 - 1) * jPos);
+        const loc = p.clone().addScaledVector(normal, barrelNormalOff + (rng() * 2 - 1) * jPos);
         dummy.position.copy(loc);
         dummy.quaternion.copy(quat);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         barrelMatrices.push(dummy.matrix.clone());
 
-        const shade = 0.88 + rng() * 0.22;
-        if (tilePattern === 'imperial_checker' && (Math.abs(ci + j) % 2 === 1)) {
+        const shade = 0.90 + rng() * 0.18;
+        if (tilePattern === 'imperial_checker' && Math.abs(ci + j) % 2 === 1) {
           barrelColors.push(brocadeAccent.clone().multiplyScalar(shade));
         } else {
           barrelColors.push(baseTileColor.clone().multiplyScalar(shade));
         }
 
-        // True concave pan troughs tucked STRICTLY between adjacent barrel columns (never slicing end-caps!)
+        // True concave pan troughs placed strictly ABOVE the roof deck between barrel columns
         if (!isStaggered && !isSangawara) {
           const xPan = xOff + colSp * 0.5;
           if (Math.abs(xPan) < halfSpan * 0.94) {
             const uPan = xPan / Math.max(0.01, halfSpan);
-            const pm = evalPt(uPan, v, fidx).addScaledVector(normal, -0.010);
+            const pm = evalPt(uPan, v, fidx).addScaledVector(normal, 0.012);
+            if (j === 0) pm.addScaledVector(tanY, 0.04);
             dummy.position.copy(pm);
             dummy.quaternion.copy(quat);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
             panMatrices.push(dummy.matrix.clone());
-            if (tilePattern === 'imperial_checker' && (Math.abs(ci + j) % 2 === 0)) {
-              panColors.push(brocadeAccent.clone().multiplyScalar(0.84 + rng() * 0.22));
+            if (tilePattern === 'imperial_checker' && Math.abs(ci + j) % 2 === 0) {
+              panColors.push(brocadeAccent.clone().multiplyScalar(0.86 + rng() * 0.18));
             } else {
-              panColors.push(baseTileColor.clone().multiplyScalar(0.84 + rng() * 0.20));
+              panColors.push(baseTileColor.clone().multiplyScalar(0.86 + rng() * 0.16));
             }
           }
         }
 
-        // Unobstructed mitsudomoe/lotus medallion eave end-cap flush at the barrel mouth
-        if (j === 0 && !isSangawara) {
-          const capLoc = loc.clone().addScaledVector(tanY, -rowSp * 0.58).addScaledVector(normal, 0.008);
-          dummy.position.copy(capLoc);
-          dummy.quaternion.copy(capQuat);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          endcapMatrices.push(dummy.matrix.clone());
+        // Unobstructed mitsudomoe/lotus medallion eave end-cap flush at barrel mouth or Sangawara crest
+        if (j === 0 && !isStaggered) {
+          if (isSangawara) {
+            const capLoc = loc
+              .clone()
+              .addScaledVector(orthoX, colSp * 0.34)
+              .addScaledVector(tanY, -rowSp * 0.56)
+              .addScaledVector(normal, 0.055);
+            dummy.position.copy(capLoc);
+            dummy.quaternion.copy(capQuat);
+            dummy.scale.setScalar(0.85);
+            dummy.updateMatrix();
+            endcapMatrices.push(dummy.matrix.clone());
+          } else {
+            const capLoc = loc
+              .clone()
+              .addScaledVector(tanY, -rowSp * 0.56)
+              .addScaledVector(normal, 0.010);
+            dummy.position.copy(capLoc);
+            dummy.quaternion.copy(capQuat);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            endcapMatrices.push(dummy.matrix.clone());
+          }
         }
       }
     }
@@ -383,31 +626,16 @@ export function buildCurvedRoof({
   // Select 3D tile geometry matching tilePattern
   let bGeo;
   if (isSangawara) {
-    bGeo = buildSangawaraGeo(colSp * 1.05, rowSp * 1.16);
-  } else if (tilePattern === 'fish_scale') {
-    bGeo = new THREE.CylinderGeometry(colSp * 0.52, colSp * 0.52, 0.048, 12);
-    bGeo.scale(1.0, 1.0, 1.18);
-  } else if (tilePattern === 'diamond') {
-    bGeo = new THREE.BoxGeometry(colSp * 0.72, 0.046, colSp * 0.72);
-    bGeo.rotateY(Math.PI * 0.25);
+    bGeo = buildSangawaraGeo(colSp * 1.08, rowSp * 1.18);
+  } else if (isFishScale) {
+    bGeo = buildFishScaleGeo(colSp * 1.06, rowSp * 1.48);
+  } else if (isDiamond) {
+    bGeo = buildDiamondTileGeo(colSp * 1.06, rowSp * 2.15);
   } else if (tilePattern === 'bamboo') {
-    const rMain = colSp * 0.24;
-    const hTile = rowSp * 1.18;
-    const pts = [
-      new THREE.Vector2(rMain * 0.92, -hTile * 0.5),
-      new THREE.Vector2(rMain * 1.10, -hTile * 0.42),
-      new THREE.Vector2(rMain * 0.96, -hTile * 0.34),
-      new THREE.Vector2(rMain * 0.96, hTile * 0.34),
-      new THREE.Vector2(rMain * 1.12, hTile * 0.42),
-      new THREE.Vector2(rMain * 0.94, hTile * 0.5),
-    ];
-    bGeo = new THREE.LatheGeometry(pts, 10);
-    bGeo.rotateX(Math.PI * 0.5);
+    bGeo = buildBambooBarrelGeo(colSp * 0.24, rowSp * 1.18);
   } else {
-    // Authentic Hon-gawara tapered overlapping barrel tile (wider at upper lap, narrower at lower mouth)
-    bGeo = new THREE.CylinderGeometry(colSp * 0.245, colSp * 0.215, rowSp * 1.16, 10, 1, false, 0, Math.PI);
-    bGeo.rotateZ(Math.PI * 0.5);
-    bGeo.rotateY(Math.PI * 0.5);
+    // Authentic Hon-gawara thin-walled tapered barrel arch shell (wider at upper lap, narrower at lower mouth)
+    bGeo = buildBarrelArchGeo(colSp * 0.245, colSp * 0.215, rowSp * 1.18);
   }
 
   if (barrelMatrices.length > 0) {
@@ -423,7 +651,7 @@ export function buildCurvedRoof({
 
   // Concave U-shaped pan trough geometry
   if (panMatrices.length > 0) {
-    const pGeo = buildConcavePanGeo(colSp * 0.68, rowSp * 1.16);
+    const pGeo = buildConcavePanGeo(colSp * 0.88, rowSp * 1.18);
     const pMesh = new THREE.InstancedMesh(pGeo, matTile, panMatrices.length);
     for (let i = 0; i < panMatrices.length; i++) {
       pMesh.setMatrixAt(i, panMatrices[i]);
@@ -602,6 +830,18 @@ export function buildCurvedRoof({
       group.add(createBox(0.28, 0.34, 0.10, matFinial, [0, yPeakD - 0.24, zFront + 0.15]));
       group.add(createBox(0.24, 0.26, dDepth + 0.55, matTile, [0, yPeakD + 0.20, zFront - dDepth * 0.42]));
 
+      const dRibGeo = buildBarrelArchGeo(colSp * 0.22, colSp * 0.20, 1.0, 0.02, 8);
+      dRibGeo.rotateY(Math.PI * 0.5);
+      const dRibMatrices = [];
+      const dRibZSpan = dDepth + 0.55;
+      const dRibCount = Math.max(4, Math.round(dRibZSpan / Math.max(0.28, colSp)));
+      const dRibZCenter = zFront - dDepth * 0.42;
+      const dQuat = new THREE.Quaternion();
+      const dEuler = new THREE.Euler();
+      const dPos = new THREE.Vector3();
+      const dScale = new THREE.Vector3();
+      const dMat = new THREE.Matrix4();
+
       for (const sx of [-1, 1]) {
         for (let i = 0; i < 8; i++) {
           const t0 = i / 8;
@@ -612,9 +852,30 @@ export function buildCurvedRoof({
           const yy1 = yPeakD - dH * Math.pow(t1, 1.16);
           const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.14;
           const ang = Math.atan2(yy1 - yy0, x1 - x0);
-          group.add(createBox(len, 0.20, 0.26, matWood, [(x0 + x1) * 0.5, (yy0 + yy1) * 0.5, zFront + 0.12], [0, 0, ang]));
-          group.add(createBox(len, 0.16, dDepth + 0.55, matTile, [(x0 + x1) * 0.5, (yy0 + yy1) * 0.5 + 0.14, zFront - dDepth * 0.42], [0, 0, ang]));
+          const cx = (x0 + x1) * 0.5;
+          const cy = (yy0 + yy1) * 0.5;
+          group.add(createBox(len, 0.20, 0.26, matWood, [cx, cy, zFront + 0.12], [0, 0, ang]));
+          group.add(createBox(len, 0.16, dRibZSpan, matTile, [cx, cy + 0.14, dRibZCenter], [0, 0, ang]));
+
+          // 3D half-round tile ribs running down the dormer slope
+          const nx = -Math.sin(ang);
+          const ny = Math.cos(ang);
+          dEuler.set(0, 0, ang);
+          dQuat.setFromEuler(dEuler);
+          dScale.set(len, 1, 1);
+          for (let rk = 0; rk <= dRibCount; rk++) {
+            const rz = dRibZCenter - dRibZSpan * 0.46 + (dRibZSpan * 0.92) * (rk / dRibCount);
+            dPos.set(cx + nx * 0.22, cy + 0.14 + ny * 0.22, rz);
+            dMat.compose(dPos, dQuat, dScale);
+            dRibMatrices.push(dMat.clone());
+          }
         }
+      }
+      if (dRibMatrices.length > 0) {
+        const dRibMesh = new THREE.InstancedMesh(dRibGeo, matTile, dRibMatrices.length);
+        dRibMatrices.forEach((m, idx) => dRibMesh.setMatrixAt(idx, m));
+        dRibMesh.instanceMatrix.needsUpdate = true;
+        group.add(enableShadow(dRibMesh));
       }
     }
   }
