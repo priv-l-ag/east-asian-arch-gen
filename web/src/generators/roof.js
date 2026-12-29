@@ -73,11 +73,13 @@ export function buildCurvedRoof({
     return p;
   };
 
-  // 1. Curved roof deck + fascia
+  // 1. Curved roof deck + fascia (two-material: top = matTile underlayment, underside/fascia = matRafter)
   const nu = 28;
   const nv = 14;
   const deckPositions = [];
-  const deckIndices = [];
+  const deckUvs = [];
+  const topIndices = [];
+  const underIndices = [];
   let vOffset = 0;
 
   for (let fidx = 0; fidx < 4; fidx++) {
@@ -91,8 +93,10 @@ export function buildCurvedRoof({
         const u = (i / nu) * 2 - 1;
         const p = evalPt(u, v, fidx);
         deckPositions.push(p.x, p.y, p.z);
+        deckUvs.push(i / nu, v);
         rT.push(vOffset++);
         deckPositions.push(p.x, p.y - deckThick, p.z);
+        deckUvs.push(i / nu, v);
         rB.push(vOffset++);
       }
       topIdx.push(rT);
@@ -100,25 +104,28 @@ export function buildCurvedRoof({
     }
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
-        // Top face
-        deckIndices.push(topIdx[j][i], topIdx[j][i + 1], topIdx[j + 1][i + 1]);
-        deckIndices.push(topIdx[j][i], topIdx[j + 1][i + 1], topIdx[j + 1][i]);
-        // Bottom face
-        deckIndices.push(botIdx[j + 1][i], botIdx[j + 1][i + 1], botIdx[j][i + 1]);
-        deckIndices.push(botIdx[j + 1][i], botIdx[j][i + 1], botIdx[j][i]);
+        // Top face (group 0 -> matTile)
+        topIndices.push(topIdx[j][i], topIdx[j][i + 1], topIdx[j + 1][i + 1]);
+        topIndices.push(topIdx[j][i], topIdx[j + 1][i + 1], topIdx[j + 1][i]);
+        // Bottom face (group 1 -> matRafter)
+        underIndices.push(botIdx[j + 1][i], botIdx[j + 1][i + 1], botIdx[j][i + 1]);
+        underIndices.push(botIdx[j + 1][i], botIdx[j][i + 1], botIdx[j][i]);
       }
     }
-    // Eave edge fascia
+    // Eave edge fascia (group 1 -> matRafter)
     for (let i = 0; i < nu; i++) {
-      deckIndices.push(topIdx[0][i], botIdx[0][i], botIdx[0][i + 1]);
-      deckIndices.push(topIdx[0][i], botIdx[0][i + 1], topIdx[0][i + 1]);
+      underIndices.push(topIdx[0][i], botIdx[0][i], botIdx[0][i + 1]);
+      underIndices.push(topIdx[0][i], botIdx[0][i + 1], topIdx[0][i + 1]);
     }
   }
   const deckGeo = new THREE.BufferGeometry();
   deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(deckPositions, 3));
-  deckGeo.setIndex(deckIndices);
+  deckGeo.setAttribute('uv', new THREE.Float32BufferAttribute(deckUvs, 2));
+  deckGeo.setIndex([...topIndices, ...underIndices]);
+  deckGeo.addGroup(0, topIndices.length, 0);
+  deckGeo.addGroup(topIndices.length, underIndices.length, 1);
   deckGeo.computeVertexNormals();
-  group.add(enableShadow(new THREE.Mesh(deckGeo, matRafter)));
+  group.add(enableShadow(new THREE.Mesh(deckGeo, [matTile, matRafter])));
 
   // 2. Instanced rafters + metallic end-caps along all 4 eaves (tucked cleanly into roof deck)
   const rafterTransforms = [];
@@ -508,8 +515,8 @@ export function buildCurvedRoof({
 
       for (let ci = -maxCols; ci <= maxCols; ci++) {
         const xOff = (ci + colShift) * colSp;
-        if (Math.abs(xOff) > halfSpan * 0.96) continue;
-        const u = xOff / Math.max(0.01, halfSpan);
+        if (Math.abs(xOff) > halfSpan - colSp * 0.08) continue;
+        const u = THREE.MathUtils.clamp(xOff / Math.max(0.01, halfSpan), -0.995, 0.995);
 
         const p = evalPt(u, v, fidx);
 
@@ -517,8 +524,8 @@ export function buildCurvedRoof({
         if (
           fidx === 0 &&
           hasDormer &&
-          Math.abs(p.x) < dormerHW * 1.02 &&
-          p.z < dormerZFront + 0.05 &&
+          Math.abs(p.x) < dormerHW * 0.96 &&
+          p.z < dormerZFront - 0.10 &&
           p.z > dormerZFront - dormerDepth - 0.25
         ) {
           continue;
@@ -577,8 +584,8 @@ export function buildCurvedRoof({
         // True concave pan troughs placed strictly ABOVE the roof deck between barrel columns
         if (!isStaggered && !isSangawara) {
           const xPan = xOff + colSp * 0.5;
-          if (Math.abs(xPan) < halfSpan * 0.94) {
-            const uPan = xPan / Math.max(0.01, halfSpan);
+          if (Math.abs(xPan) <= halfSpan - colSp * 0.06) {
+            const uPan = THREE.MathUtils.clamp(xPan / Math.max(0.01, halfSpan), -0.995, 0.995);
             const pm = evalPt(uPan, v, fidx).addScaledVector(normal, 0.012);
             if (j === 0) pm.addScaledVector(tanY, 0.04);
             dummy.position.copy(pm);
@@ -679,11 +686,18 @@ export function buildCurvedRoof({
   const ridgeH = Math.max(0.18, colSp * 0.85);
   for (let fidx = 0; fidx < 4; fidx++) {
     const pts = [];
+    const bedPts = [];
     for (let k = 0; k <= 24; k++) {
-      pts.push(evalPt(1.0, k / 24, fidx).add(new THREE.Vector3(0, ridgeH * 0.42, 0)));
+      const basePt = evalPt(1.0, k / 24, fidx);
+      pts.push(basePt.clone().add(new THREE.Vector3(0, ridgeH * 0.28, 0)));
+      bedPts.push(basePt.clone().add(new THREE.Vector3(0, ridgeH * 0.10, 0)));
     }
+    const bedCurve = new THREE.CatmullRomCurve3(bedPts);
+    const bedGeo = new THREE.TubeGeometry(bedCurve, 24, ridgeW * 0.72, 8, false);
+    group.add(enableShadow(new THREE.Mesh(bedGeo, matRidge)));
+
     const curve = new THREE.CatmullRomCurve3(pts);
-    const tubeGeo = new THREE.TubeGeometry(curve, 24, ridgeW * 0.42, 8, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 24, ridgeW * 0.56, 8, false);
     group.add(enableShadow(new THREE.Mesh(tubeGeo, matRidge)));
 
     const tip = pts[0].clone().add(new THREE.Vector3(0, ridgeH * 0.28, 0));
@@ -817,8 +831,15 @@ export function buildCurvedRoof({
 
       const dShape = new THREE.Shape();
       dShape.moveTo(-dHW * 1.06, yBaseD - 0.12);
+      for (let i = 8; i >= 0; i--) {
+        const t = i / 8;
+        dShape.lineTo(-dHW * 1.06 * t, yPeakD - dH * Math.pow(t, 1.16) + 0.04);
+      }
+      for (let i = 1; i <= 8; i++) {
+        const t = i / 8;
+        dShape.lineTo(dHW * 1.06 * t, yPeakD - dH * Math.pow(t, 1.16) + 0.04);
+      }
       dShape.lineTo(dHW * 1.06, yBaseD - 0.12);
-      dShape.lineTo(0, yPeakD + 0.10);
       dShape.closePath();
       const dGeo = new THREE.ExtrudeGeometry(dShape, { depth: dDepth, bevelEnabled: false });
       const dMesh = new THREE.Mesh(dGeo, matWall);
@@ -828,7 +849,7 @@ export function buildCurvedRoof({
       group.add(createBox(dW * 1.10, 0.16, 0.18, matWood, [0, yBaseD + 0.08, zFront + 0.05]));
       group.add(createBox(0.16, dH * 0.96, 0.18, matWood, [0, yBaseD + dH * 0.48, zFront + 0.05]));
       group.add(createBox(0.28, 0.34, 0.10, matFinial, [0, yPeakD - 0.24, zFront + 0.15]));
-      group.add(createBox(0.24, 0.26, dDepth + 0.55, matTile, [0, yPeakD + 0.20, zFront - dDepth * 0.42]));
+      group.add(createBox(0.30, 0.28, dDepth + 0.60, matTile, [0, yPeakD + 0.18, zFront - dDepth * 0.42]));
 
       const dRibGeo = buildBarrelArchGeo(colSp * 0.22, colSp * 0.20, 1.0, 0.02, 8);
       dRibGeo.rotateY(Math.PI * 0.5);
@@ -844,28 +865,29 @@ export function buildCurvedRoof({
 
       for (const sx of [-1, 1]) {
         for (let i = 0; i < 8; i++) {
-          const t0 = i / 8;
+          const t0 = i === 0 ? 0.03 : i / 8;
           const t1 = (i + 1) / 8;
           const x0 = sx * dHW * 1.18 * t0;
           const x1 = sx * dHW * 1.18 * t1;
           const yy0 = yPeakD - dH * Math.pow(t0, 1.16);
           const yy1 = yPeakD - dH * Math.pow(t1, 1.16);
-          const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.14;
-          const ang = Math.atan2(yy1 - yy0, x1 - x0);
+          const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.08;
+          const slopeAng = Math.atan2(yy1 - yy0, Math.abs(x1 - x0));
+          const rotZ = sx * slopeAng;
           const cx = (x0 + x1) * 0.5;
           const cy = (yy0 + yy1) * 0.5;
-          group.add(createBox(len, 0.20, 0.26, matWood, [cx, cy, zFront + 0.12], [0, 0, ang]));
-          group.add(createBox(len, 0.16, dRibZSpan, matTile, [cx, cy + 0.14, dRibZCenter], [0, 0, ang]));
+          group.add(createBox(len, 0.20, 0.26, matWood, [cx, cy, zFront + 0.12], [0, 0, rotZ]));
+          group.add(createBox(len, 0.16, dRibZSpan, matTile, [cx, cy + 0.14, dRibZCenter], [0, 0, rotZ]));
 
-          // 3D half-round tile ribs running down the dormer slope
-          const nx = -Math.sin(ang);
-          const ny = Math.cos(ang);
-          dEuler.set(0, 0, ang);
+          // 3D half-round tile ribs running down the dormer slope (normal ALWAYS upward +Y)
+          const nx = -Math.sin(rotZ);
+          const ny = Math.cos(rotZ);
+          dEuler.set(0, 0, rotZ);
           dQuat.setFromEuler(dEuler);
           dScale.set(len, 1, 1);
           for (let rk = 0; rk <= dRibCount; rk++) {
             const rz = dRibZCenter - dRibZSpan * 0.46 + (dRibZSpan * 0.92) * (rk / dRibCount);
-            dPos.set(cx + nx * 0.22, cy + 0.14 + ny * 0.22, rz);
+            dPos.set(cx + nx * 0.18, cy + 0.14 + ny * 0.18, rz);
             dMat.compose(dPos, dQuat, dScale);
             dRibMatrices.push(dMat.clone());
           }
