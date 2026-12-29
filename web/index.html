@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>East Asian Arch Gen — 3D Architecture Studio</title>
+    <title>East Asian Arch Gen — Kitbash Studio</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1714'/%3E%3Cpath d='M5 10q11 3 22 0M7 14h18M10 14v13M22 14v13' stroke='%23d9a441' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
     <meta
       name="description"
-      content="Standalone Three.js procedural generator for high-detail Chinese and Japanese temple halls, pagodas, Torii gates, pavilions, and courtyards with GLB export."
+      content="Modular layer-snapping East Asian architecture kitbashing studio built with Three.js."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,38 +18,81 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <canvas id="viewport-canvas" aria-label="Interactive 3D East Asian Architecture Viewport"></canvas>
+    <canvas id="viewport-canvas" aria-label="Interactive 3D Kitbash Architecture Viewport"></canvas>
 
     <header class="studio-header">
-      <h1 class="studio-title">East Asian Arch Gen</h1>
-      <p class="studio-subtitle">Procedural 3D Architecture Studio</p>
+      <h1 class="studio-title">Kitbash Studio</h1>
+      <p class="studio-subtitle">East Asian Modular Architecture</p>
       <div class="stats-row" id="stats-row">
+        <span id="stat-blocks">0 blocks</span>
+        <span class="stats-sep">·</span>
         <span id="stat-tris">— tris</span>
         <span class="stats-sep">·</span>
         <span id="stat-objects">— meshes</span>
       </div>
     </header>
 
-    <aside class="inspector" id="inspector" aria-label="Architecture Generator Controls">
+    <!-- Floating top-center Tool Dock -->
+    <nav class="tool-dock" aria-label="Editing Tools">
+      <button type="button" id="tool-place" class="dock-btn active" title="Place block (1)">Place <kbd>1</kbd></button>
+      <button type="button" id="tool-select" class="dock-btn" title="Select block (2)">Select <kbd>2</kbd></button>
+      <button type="button" id="tool-erase" class="dock-btn" title="Erase block (3)">Erase <kbd>3</kbd></button>
+      <span class="dock-sep"></span>
+      <button type="button" id="tool-rotate" class="dock-btn" title="Rotate 90° (R)">Rotate <kbd>R</kbd></button>
+      <button type="button" id="tool-undo" class="dock-btn" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="tool-redo" class="dock-btn" title="Redo (Ctrl+Y)">Redo</button>
+      <button type="button" id="tool-grid" class="dock-btn active" title="Toggle snap grid (G)">Grid <kbd>G</kbd></button>
+    </nav>
+
+    <!-- Left floating Block Palette -->
+    <aside class="palette" id="palette" aria-label="Modular Block Palette">
+      <div class="palette-head">
+        <span class="panel-label">Building Blocks</span>
+        <select id="select-level" class="level-select" title="Active Story Level">
+          <option value="0" selected>Story 1</option>
+          <option value="1">Story 2</option>
+          <option value="2">Story 3</option>
+        </select>
+      </div>
+      <div class="tab-row" id="palette-tabs"></div>
+      <div class="palette-list" id="palette-list"></div>
+    </aside>
+
+    <!-- Right collapsible Scene Inspector -->
+    <aside class="inspector" id="inspector" aria-label="Scene Inspector">
       <div class="inspector-scroll">
         <div class="panel-head">
-          <span class="panel-label">Parameters</span>
+          <span class="panel-label">Scene &amp; Export</span>
           <button type="button" id="btn-toggle-panel" class="icon-btn" title="Collapse panel" aria-label="Toggle inspector panel">×</button>
         </div>
 
         <section class="control-group">
-          <label for="select-archetype">Archetype</label>
-          <select id="select-archetype">
-            <option value="temple_hall" selected>Temple Hall</option>
-            <option value="pagoda">Pagoda</option>
-            <option value="gate">Torii / Paifang Gate</option>
-            <option value="pavilion">Garden Pavilion</option>
-            <option value="courtyard">Temple Courtyard</option>
+          <label for="select-blueprint">Preset Blueprint</label>
+          <select id="select-blueprint">
+            <option value="temple_hall" selected>Temple Hall (3×2)</option>
+            <option value="pagoda">Pagoda Tower (3-Story)</option>
+            <option value="pavilion">Garden Pavilion (1×1)</option>
+            <option value="shrine_courtyard">Shrine Courtyard</option>
+            <option value="empty">Empty Base (5×5)</option>
           </select>
+          <button type="button" id="btn-clear-all" class="btn-secondary btn-compact">Clear All Blocks</button>
         </section>
 
+        <section class="control-group hidden" id="selected-panel">
+          <label>Selected Block</label>
+          <div class="selected-card">
+            <div id="selected-name" class="selected-name">—</div>
+            <div class="selected-actions">
+              <button type="button" id="btn-sel-rotate" class="btn-secondary btn-compact">Rotate 90°</button>
+              <button type="button" id="btn-sel-delete" class="btn-danger btn-compact">Delete</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
         <section class="control-group">
-          <label for="select-style">Style</label>
+          <label for="select-style">Architectural Style</label>
           <select id="select-style">
             <option value="chinese" selected>Chinese Imperial (Gold)</option>
             <option value="japanese">Japanese Cedar (Ibushi)</option>
@@ -58,31 +101,8 @@
           </select>
         </section>
 
-        <section class="control-group" id="group-bays">
-          <div class="label-row">
-            <label for="range-bays">Hall Bays</label>
-            <span class="val" id="val-bays">5 × 3</span>
-          </div>
-          <input id="range-bays" type="range" min="3" max="7" step="2" value="5" />
-        </section>
-
-        <section class="control-group" id="group-double-eave">
-          <label class="check-row" for="chk-double-eave">
-            <input id="chk-double-eave" type="checkbox" />
-            <span>Double-Eave Roof</span>
-          </label>
-        </section>
-
-        <section class="control-group hidden" id="group-tiers">
-          <div class="label-row">
-            <label for="range-tiers">Pagoda Tiers</label>
-            <span class="val" id="val-tiers">5</span>
-          </div>
-          <input id="range-tiers" type="range" min="2" max="7" step="1" value="5" />
-        </section>
-
         <section class="control-group">
-          <label for="select-tile-pattern">Tile Pattern</label>
+          <label for="select-tile-pattern">Roof Tile Pattern</label>
           <select id="select-tile-pattern">
             <option value="traditional" selected>Traditional Barrel (Hon-gawara)</option>
             <option value="sangawara">Japanese Wave (Sangawara)</option>
@@ -98,23 +118,7 @@
             <label for="range-tiles">Tile Density</label>
             <span class="val" id="val-tiles">0.85</span>
           </div>
-          <input id="range-tiles" type="range" min="0.5" max="1.25" step="0.05" value="0.85" />
-        </section>
-
-        <section class="control-group">
-          <div class="label-row">
-            <label for="range-pillars">Pillar Detail (segs)</label>
-            <span class="val" id="val-pillars">48</span>
-          </div>
-          <input id="range-pillars" type="range" min="24" max="64" step="8" value="48" />
-        </section>
-
-        <section class="control-group">
-          <label for="input-seed">Seed</label>
-          <div class="seed-row">
-            <input id="input-seed" type="number" min="1" max="99999" value="77" />
-            <button type="button" id="btn-random-seed" class="btn-secondary">Random</button>
-          </div>
+          <input id="range-tiles" type="range" min="0.55" max="1.20" step="0.05" value="0.85" />
         </section>
 
         <section class="control-group">
@@ -128,15 +132,32 @@
 
         <div class="divider"></div>
 
+        <section class="control-group">
+          <label>Layer Visibility</label>
+          <div class="layer-grid">
+            <label class="check-row"><input type="checkbox" id="layer-foundation" checked /><span>Foundation</span></label>
+            <label class="check-row"><input type="checkbox" id="layer-structure" checked /><span>Structure</span></label>
+            <label class="check-row"><input type="checkbox" id="layer-roof" checked /><span>Roofs</span></label>
+            <label class="check-row"><input type="checkbox" id="layer-props" checked /><span>Props</span></label>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
         <section class="actions-group">
           <button type="button" id="btn-export-glb" class="btn-primary">Export .GLB</button>
-          <button type="button" id="btn-save-png" class="btn-secondary">Save PNG Snapshot</button>
+          <div class="two-col">
+            <button type="button" id="btn-save-json" class="btn-secondary btn-compact">Save .JSON</button>
+            <button type="button" id="btn-load-json" class="btn-secondary btn-compact">Load .JSON</button>
+          </div>
+          <input type="file" id="input-load-json" accept="application/json" class="hidden" />
+          <button type="button" id="btn-save-png" class="btn-secondary btn-compact">Save PNG Snapshot</button>
         </section>
       </div>
     </aside>
 
     <button type="button" id="btn-open-panel" class="reopen-btn hidden" aria-label="Open inspector panel">
-      Controls
+      Inspector
     </button>
 
     <nav class="camera-bar" aria-label="Camera Presets">

@@ -1,0 +1,462 @@
+import * as THREE from 'three';
+import { disposeGroup } from '../generators/utils.js';
+import { BLOCK_MAP, buildModularBlock } from './blocks.js';
+import { cellToWorld, edgeToRotY, getLayerY, GRID_U, HALF_U, makeBlockKey, worldToCell, worldToEdge } from './grid.js';
+
+export class KitbashController {
+  constructor({ scene, camera, canvas, onChange, onSelect, onToast }) {
+    this.scene = scene;
+    this.camera = camera;
+    this.canvas = canvas;
+    this.onChange = onChange || (() => {});
+    this.onSelect = onSelect || (() => {});
+    this.onToast = onToast || (() => {});
+
+    this.root = new THREE.Group();
+    this.root.name = 'KitbashAssembly';
+    this.scene.add(this.root);
+
+    // Subtle ground snap grid aligned so block centers sit inside grid squares
+    const gridCells = 18;
+    this.gridHelper = new THREE.GridHelper(gridCells * GRID_U, gridCells, 0xd9a441, 0x5c5346);
+    this.gridHelper.position.set(HALF_U, 0.015, HALF_U);
+    if (Array.isArray(this.gridHelper.material)) {
+      this.gridHelper.material.forEach((m) => {
+        m.transparent = true;
+        m.opacity = 0.28;
+      });
+    } else {
+      this.gridHelper.material.transparent = true;
+      this.gridHelper.material.opacity = 0.28;
+    }
+    this.scene.add(this.gridHelper);
+
+    this.ghostGroup = new THREE.Group();
+    this.ghostGroup.visible = false;
+    this.scene.add(this.ghostGroup);
+    this.ghostMatValid = new THREE.MeshBasicMaterial({ color: 0x38c97a, transparent: true, opacity: 0.34, depthWrite: false });
+    this.ghostMatBlocked = new THREE.MeshBasicMaterial({ color: 0xe0483e, transparent: true, opacity: 0.36, depthWrite: false });
+
+    this.selectionBox = null;
+    this.blocks = new Map(); // uid -> entry
+    this.slots = new Map(); // slotKey -> uid
+    this.nextUid = 1;
+
+    this.layerVisible = { foundation: true, structure: true, roof: true, props: true };
+    this.mode = 'place'; // 'place' | 'select' | 'erase'
+    this.activeBlockType = 'hall_core';
+    this.activeLevel = 0;
+    this.ghostRotSteps = 0;
+    this.selectedUid = null;
+    this.hoverState = null;
+
+    this.undoStack = [];
+    this.redoStack = [];
+    this.styleCtx = null;
+
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    this.downPos = { x: 0, y: 0, button: -1 };
+    this.dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    this._bindEvents();
+  }
+
+  setStyleContext(ctx) {
+    this.styleCtx = ctx;
+  }
+
+  _bindEvents() {
+    this._onPointerMove = (e) => this.handlePointerMove(e);
+    this._onPointerDown = (e) => {
+      this.downPos = { x: e.clientX, y: e.clientY, button: e.button };
+    };
+    this._onPointerUp = (e) => {
+      if (this.downPos.button !== 0 || e.button !== 0) return;
+      const dist = Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y);
+      if (dist > 5) return; // Orbit drag — ignore click!
+      this.handleCanvasClick(e);
+    };
+    this._onPointerLeave = () => {
+      this.ghostGroup.visible = false;
+    };
+    this._onKeyDown = (e) => {
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) this.redo();
+        else this.undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && k === 'y') {
+        e.preventDefault();
+        this.redo();
+        return;
+      }
+      if (k === '1') this.setMode('place');
+      else if (k === '2') this.setMode('select');
+      else if (k === '3') this.setMode('erase');
+      else if (k === 'r') this.rotateAction();
+      else if (k === 'g') this.toggleGrid();
+      else if (k === 'delete' || k === 'backspace') this.deleteSelected();
+    };
+
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
+    window.addEventListener('keydown', this._onKeyDown);
+  }
+
+  dispose() {
+    this.canvas.removeEventListener('pointermove', this._onPointerMove);
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
+    window.removeEventListener('keydown', this._onKeyDown);
+    this.clearSelection();
+    this.clearGhost();
+    this.clearAll(false);
+    this.ghostMatValid.dispose();
+    this.ghostMatBlocked.dispose();
+  }
+
+  _updateRay(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    if (mode !== 'place') this.ghostGroup.visible = false;
+    if (mode !== 'select') this.clearSelection();
+    this.onChange();
+  }
+
+  setActiveBlock(type) {
+    if (!BLOCK_MAP[type]) return;
+    this.activeBlockType = type;
+    this.rebuildGhost();
+    this.onChange();
+  }
+
+  setActiveLevel(level) {
+    this.activeLevel = Math.max(0, Math.min(2, Math.floor(level)));
+    this.onChange();
+  }
+
+  toggleGrid(force) {
+    this.gridHelper.visible = typeof force === 'boolean' ? force : !this.gridHelper.visible;
+    this.onChange();
+  }
+
+  setLayerVisibility(layer, visible) {
+    this.layerVisible[layer] = Boolean(visible);
+    for (const entry of this.blocks.values()) {
+      const meta = BLOCK_MAP[entry.type];
+      if (meta && meta.layer === layer) {
+        entry.group.visible = this.layerVisible[layer];
+      }
+    }
+    this.onChange();
+  }
+
+  clearGhost() {
+    while (this.ghostGroup.children.length > 0) {
+      const child = this.ghostGroup.children.pop();
+      disposeGroup(child);
+    }
+  }
+
+  rebuildGhost() {
+    this.clearGhost();
+    if (!this.styleCtx || !BLOCK_MAP[this.activeBlockType]) return;
+    const preview = buildModularBlock(this.activeBlockType, this.styleCtx);
+    preview.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        obj.material = this.ghostMatValid;
+      }
+    });
+    this.ghostGroup.add(preview);
+  }
+
+  _setGhostValid(isValid) {
+    const mat = isValid ? this.ghostMatValid : this.ghostMatBlocked;
+    this.ghostGroup.traverse((obj) => {
+      if (obj.isMesh) obj.material = mat;
+    });
+  }
+
+  handlePointerMove(e) {
+    if (this.mode !== 'place' || !this.styleCtx) {
+      this.ghostGroup.visible = false;
+      return;
+    }
+    const meta = BLOCK_MAP[this.activeBlockType];
+    if (!meta) return;
+    if (this.ghostGroup.children.length === 0) this.rebuildGhost();
+
+    this._updateRay(e);
+    const snapY = getLayerY(meta.layer, this.activeLevel);
+    this.dragPlane.constant = -snapY;
+    const hitPt = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.dragPlane, hitPt)) {
+      this.ghostGroup.visible = false;
+      return;
+    }
+
+    const { gx, gz } = worldToCell(hitPt.x, hitPt.z);
+    if (Math.abs(gx) > 8 || Math.abs(gz) > 8) {
+      this.ghostGroup.visible = false;
+      return;
+    }
+
+    let edge = 0;
+    let rot = this.ghostRotSteps * (Math.PI * 0.5);
+    if (meta.slotType === 'edge') {
+      const res = worldToEdge(hitPt.x, hitPt.z, gx, gz);
+      edge = res.edge;
+      rot = res.rot;
+    }
+
+    const worldPos = cellToWorld(gx, gz, snapY);
+    this.ghostGroup.position.copy(worldPos);
+    this.ghostGroup.rotation.set(0, rot, 0);
+    this.ghostGroup.visible = true;
+
+    const slotKey = makeBlockKey(meta.slotType, gx, gz, this.activeLevel, edge, meta.layer);
+    const valid = !this.slots.has(slotKey);
+    this._setGhostValid(valid);
+    this.hoverState = { type: meta.id, gx, gz, level: this.activeLevel, rot, edge, valid, slotKey };
+  }
+
+  _findHitBlock(e) {
+    this._updateRay(e);
+    const meshes = [];
+    for (const entry of this.blocks.values()) {
+      if (!entry.group.visible) continue;
+      entry.group.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.userData.__kitbashUid = entry.uid;
+          meshes.push(obj);
+        }
+      });
+    }
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    if (hits.length === 0) return null;
+    const uid = hits[0].object.userData.__kitbashUid;
+    return this.blocks.get(uid) || null;
+  }
+
+  handleCanvasClick(e) {
+    if (this.mode === 'place') {
+      this.handlePointerMove(e);
+      if (!this.hoverState || !this.hoverState.valid) {
+        if (this.hoverState && !this.hoverState.valid) this.onToast('Slot already occupied — try Erase or another cell');
+        return;
+      }
+      this._pushUndo();
+      this.addBlock(this.hoverState);
+      this.onChange();
+      return;
+    }
+
+    const hit = this._findHitBlock(e);
+    if (this.mode === 'erase') {
+      if (!hit) return;
+      this._pushUndo();
+      this.removeBlock(hit.uid);
+      this.onChange();
+      return;
+    }
+
+    if (this.mode === 'select') {
+      if (!hit) {
+        this.clearSelection();
+        return;
+      }
+      this.selectBlock(hit.uid);
+    }
+  }
+
+  selectBlock(uid) {
+    this.clearSelection();
+    const entry = this.blocks.get(uid);
+    if (!entry) return;
+    this.selectedUid = uid;
+    this.selectionBox = new THREE.BoxHelper(entry.group, 0xf2c14e);
+    this.scene.add(this.selectionBox);
+    this.onSelect(entry);
+  }
+
+  clearSelection() {
+    this.selectedUid = null;
+    if (this.selectionBox) {
+      this.scene.remove(this.selectionBox);
+      this.selectionBox.geometry.dispose();
+      this.selectionBox.material.dispose();
+      this.selectionBox = null;
+    }
+    this.onSelect(null);
+  }
+
+  rotateAction() {
+    if (this.mode === 'select' && this.selectedUid !== null) {
+      const entry = this.blocks.get(this.selectedUid);
+      if (!entry) return;
+      const meta = BLOCK_MAP[entry.type];
+      this._pushUndo();
+      if (meta.slotType === 'edge') {
+        const nextEdge = (entry.edge + 1) % 4;
+        const nextKey = makeBlockKey('edge', entry.gx, entry.gz, entry.level, nextEdge, meta.layer);
+        if (this.slots.has(nextKey)) {
+          this.onToast('Cannot rotate — edge occupied');
+          return;
+        }
+        const oldKey = makeBlockKey('edge', entry.gx, entry.gz, entry.level, entry.edge, meta.layer);
+        this.slots.delete(oldKey);
+        entry.edge = nextEdge;
+        entry.rot = edgeToRotY(nextEdge);
+        this.slots.set(nextKey, entry.uid);
+      } else {
+        entry.rot = (entry.rot + Math.PI * 0.5) % (Math.PI * 2);
+      }
+      entry.group.rotation.y = entry.rot;
+      if (this.selectionBox) this.selectionBox.update();
+      this.onChange();
+      return;
+    }
+    this.ghostRotSteps = (this.ghostRotSteps + 1) % 4;
+    if (this.ghostGroup.visible) {
+      this.ghostGroup.rotation.y = this.ghostRotSteps * (Math.PI * 0.5);
+    }
+  }
+
+  deleteSelected() {
+    if (this.selectedUid === null) return;
+    this._pushUndo();
+    const uid = this.selectedUid;
+    this.clearSelection();
+    this.removeBlock(uid);
+    this.onChange();
+  }
+
+  addBlock({ type, gx, gz, level = 0, rot = 0, edge = 0 }) {
+    const meta = BLOCK_MAP[type];
+    if (!meta || !this.styleCtx) return null;
+    const slotKey = makeBlockKey(meta.slotType, gx, gz, level, edge, meta.layer);
+    if (this.slots.has(slotKey)) return null;
+
+    const uid = this.nextUid++;
+    const group = buildModularBlock(type, { ...this.styleCtx, seed: 42 + uid * 13 });
+    const y = getLayerY(meta.layer, level);
+    group.position.copy(cellToWorld(gx, gz, y));
+    group.rotation.set(0, rot, 0);
+    group.visible = this.layerVisible[meta.layer] !== false;
+    this.root.add(group);
+
+    const entry = { uid, type, gx, gz, level, rot, edge, slotKey, group };
+    this.blocks.set(uid, entry);
+    this.slots.set(slotKey, uid);
+    return entry;
+  }
+
+  removeBlock(uid) {
+    const entry = this.blocks.get(uid);
+    if (!entry) return;
+    this.root.remove(entry.group);
+    disposeGroup(entry.group);
+    this.blocks.delete(uid);
+    this.slots.delete(entry.slotKey);
+    if (this.selectedUid === uid) this.clearSelection();
+  }
+
+  clearAll(recordUndo = true) {
+    if (recordUndo && this.blocks.size > 0) this._pushUndo();
+    this.clearSelection();
+    for (const entry of this.blocks.values()) {
+      this.root.remove(entry.group);
+      disposeGroup(entry.group);
+    }
+    this.blocks.clear();
+    this.slots.clear();
+    this.onChange();
+  }
+
+  serialize() {
+    return Array.from(this.blocks.values()).map(({ type, gx, gz, level, rot, edge }) => ({
+      type,
+      gx,
+      gz,
+      level,
+      rot,
+      edge,
+    }));
+  }
+
+  loadEntries(entries, recordUndo = false) {
+    if (recordUndo) this._pushUndo();
+    this.clearAll(false);
+    for (const item of entries || []) {
+      this.addBlock(item);
+    }
+    this.onChange();
+  }
+
+  rebuildAllMeshes() {
+    if (!this.styleCtx) return;
+    const saved = this.serialize();
+    const prevSel = this.selectedUid;
+    this.clearAll(false);
+    for (const item of saved) {
+      this.addBlock(item);
+    }
+    this.rebuildGhost();
+    if (prevSel !== null) this.clearSelection();
+    this.onChange();
+  }
+
+  _pushUndo() {
+    this.undoStack.push(JSON.stringify(this.serialize()));
+    if (this.undoStack.length > 40) this.undoStack.shift();
+    this.redoStack.length = 0;
+  }
+
+  undo() {
+    if (this.undoStack.length === 0) return;
+    this.redoStack.push(JSON.stringify(this.serialize()));
+    const snap = JSON.parse(this.undoStack.pop());
+    this.loadEntries(snap, false);
+    this.onToast('Undid last action');
+  }
+
+  redo() {
+    if (this.redoStack.length === 0) return;
+    this.undoStack.push(JSON.stringify(this.serialize()));
+    const snap = JSON.parse(this.redoStack.pop());
+    this.loadEntries(snap, false);
+    this.onToast('Redid action');
+  }
+
+  getStats() {
+    let tris = 0;
+    let meshes = 0;
+    this.root.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry || !obj.visible) return;
+      meshes += 1;
+      const count = obj.geometry.index
+        ? obj.geometry.index.count / 3
+        : obj.geometry.attributes.position
+          ? obj.geometry.attributes.position.count / 3
+          : 0;
+      const mult = obj.isInstancedMesh ? obj.count : 1;
+      tris += count * mult;
+    });
+    return { blocks: this.blocks.size, tris: Math.round(tris), meshes };
+  }
+}

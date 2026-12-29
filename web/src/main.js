@@ -1,12 +1,7 @@
 import { exportGroupToGLB, saveCanvasPNG } from './exporter.js';
-import {
-  generateCourtyard,
-  generateGate,
-  generatePagoda,
-  generatePavilion,
-  generateTempleHall,
-} from './generators/archetypes.js';
-import { disposeGroup } from './generators/utils.js';
+import { BLOCK_CATEGORIES, BLOCK_CATALOG, BLOCK_MAP } from './kitbash/blocks.js';
+import { BLUEPRINT_META, BLUEPRINTS } from './kitbash/blueprints.js';
+import { KitbashController } from './kitbash/controller.js';
 import { createMaterialLibrary, disposeMaterialLibrary } from './materials.js';
 import { createStudioScene } from './scene.js';
 import { getStyle } from './styles.js';
@@ -15,28 +10,39 @@ const canvas = document.getElementById('viewport-canvas');
 const studio = createStudioScene(canvas);
 
 const el = {
-  archetype: document.getElementById('select-archetype'),
+  statBlocks: document.getElementById('stat-blocks'),
+  statTris: document.getElementById('stat-tris'),
+  statObjects: document.getElementById('stat-objects'),
+  toolPlace: document.getElementById('tool-place'),
+  toolSelect: document.getElementById('tool-select'),
+  toolErase: document.getElementById('tool-erase'),
+  toolRotate: document.getElementById('tool-rotate'),
+  toolUndo: document.getElementById('tool-undo'),
+  toolRedo: document.getElementById('tool-redo'),
+  toolGrid: document.getElementById('tool-grid'),
+  selectLevel: document.getElementById('select-level'),
+  paletteTabs: document.getElementById('palette-tabs'),
+  paletteList: document.getElementById('palette-list'),
+  blueprint: document.getElementById('select-blueprint'),
+  btnClearAll: document.getElementById('btn-clear-all'),
+  selectedPanel: document.getElementById('selected-panel'),
+  selectedName: document.getElementById('selected-name'),
+  btnSelRotate: document.getElementById('btn-sel-rotate'),
+  btnSelDelete: document.getElementById('btn-sel-delete'),
   style: document.getElementById('select-style'),
-  bays: document.getElementById('range-bays'),
-  valBays: document.getElementById('val-bays'),
-  doubleEave: document.getElementById('chk-double-eave'),
-  tiers: document.getElementById('range-tiers'),
-  valTiers: document.getElementById('val-tiers'),
   tilePattern: document.getElementById('select-tile-pattern'),
   tiles: document.getElementById('range-tiles'),
   valTiles: document.getElementById('val-tiles'),
-  pillars: document.getElementById('range-pillars'),
-  valPillars: document.getElementById('val-pillars'),
-  seed: document.getElementById('input-seed'),
-  btnRandom: document.getElementById('btn-random-seed'),
   lighting: document.getElementById('select-lighting'),
+  layerFoundation: document.getElementById('layer-foundation'),
+  layerStructure: document.getElementById('layer-structure'),
+  layerRoof: document.getElementById('layer-roof'),
+  layerProps: document.getElementById('layer-props'),
   btnExport: document.getElementById('btn-export-glb'),
+  btnSaveJson: document.getElementById('btn-save-json'),
+  btnLoadJson: document.getElementById('btn-load-json'),
+  inputLoadJson: document.getElementById('input-load-json'),
   btnPng: document.getElementById('btn-save-png'),
-  groupBays: document.getElementById('group-bays'),
-  groupDoubleEave: document.getElementById('group-double-eave'),
-  groupTiers: document.getElementById('group-tiers'),
-  statTris: document.getElementById('stat-tris'),
-  statObjects: document.getElementById('stat-objects'),
   inspector: document.getElementById('inspector'),
   btnToggle: document.getElementById('btn-toggle-panel'),
   btnOpen: document.getElementById('btn-open-panel'),
@@ -47,81 +53,109 @@ const el = {
   toast: document.getElementById('status-toast'),
 };
 
-let currentGroup = null;
 let currentMats = null;
-let currentMeta = { totalHeight: 8, radius: 10 };
+let activeCategory = 'structure';
 let toastTimer = null;
 
-function showToast(msg, ms = 2400) {
+function showToast(msg, ms = 2200) {
   el.toast.textContent = msg;
   el.toast.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.toast.classList.add('hidden'), ms);
 }
 
-function syncConditionalControls() {
-  const arch = el.archetype.value;
-  const isHall = arch === 'temple_hall';
-  const isPagoda = arch === 'pagoda';
-  el.groupBays.classList.toggle('hidden', !isHall);
-  el.groupDoubleEave.classList.toggle('hidden', !isHall);
-  el.groupTiers.classList.toggle('hidden', !isPagoda);
-}
+const controller = new KitbashController({
+  scene: studio.scene,
+  camera: studio.camera,
+  canvas,
+  onToast: showToast,
+  onChange: () => syncUIState(),
+  onSelect: (entry) => {
+    if (!entry) {
+      el.selectedPanel.classList.add('hidden');
+      return;
+    }
+    const meta = BLOCK_MAP[entry.type];
+    el.selectedName.textContent = `${meta ? meta.name : entry.type} (${entry.gx}, ${entry.gz} · L${entry.level + 1})`;
+    el.selectedPanel.classList.remove('hidden');
+  },
+});
 
-function countSceneStats(root) {
-  let tris = 0;
-  let meshes = 0;
-  root.traverse((obj) => {
-    if (!obj.isMesh || !obj.geometry) return;
-    meshes += 1;
-    const count = obj.geometry.index
-      ? obj.geometry.index.count / 3
-      : obj.geometry.attributes.position
-        ? obj.geometry.attributes.position.count / 3
-        : 0;
-    const mult = obj.isInstancedMesh ? obj.count : 1;
-    tris += count * mult;
+function refreshMaterials(rebuild = true) {
+  const styleName = el.style.value;
+  const style = getStyle(styleName);
+  const tilePattern = el.tilePattern.value;
+  const tileDensity = parseFloat(el.tiles.value);
+  el.valTiles.textContent = tileDensity.toFixed(2);
+
+  if (currentMats) disposeMaterialLibrary(currentMats);
+  currentMats = createMaterialLibrary(style.weathering, style.shojiEmission, tilePattern);
+  studio.ground.material = currentMats.ground_gravel;
+
+  controller.setStyleContext({
+    style,
+    mats: currentMats,
+    tilePattern,
+    tileDensity,
+    pillarSegments: 32,
   });
-  return { tris: Math.round(tris), meshes };
+  if (rebuild) controller.rebuildAllMeshes();
 }
 
-function getCameraPresets() {
-  const arch = el.archetype.value;
-  const h = currentMeta.totalHeight;
-  const r = currentMeta.radius;
-  if (arch === 'gate') {
-    return {
-      hero: { pos: [4.6, 2.5, 13.6], target: [0, 3.2, -0.4] },
-      detail: { pos: [2.6, 4.9, 6.2], target: [0, 5.0, 0] },
-      top: { pos: [0, 22, 16], target: [0, 1.5, -1] },
-    };
+function renderPalette() {
+  el.paletteTabs.innerHTML = '';
+  for (const cat of BLOCK_CATEGORIES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `tab-btn${cat.id === activeCategory ? ' active' : ''}`;
+    btn.textContent = cat.label;
+    btn.addEventListener('click', () => {
+      activeCategory = cat.id;
+      renderPalette();
+    });
+    el.paletteTabs.appendChild(btn);
   }
-  if (arch === 'pagoda') {
-    return {
-      hero: { pos: [14.5, h * 0.42, 22.0], target: [0, h * 0.46, 0] },
-      detail: { pos: [5.4, 4.8, 7.6], target: [0.5, 4.8, 0] },
-      top: { pos: [12, h * 1.15, 16], target: [0, h * 0.42, 0] },
-    };
+
+  el.paletteList.innerHTML = '';
+  const items = BLOCK_CATALOG.filter((b) => b.category === activeCategory);
+  for (const item of items) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `block-card${controller.activeBlockType === item.id ? ' active' : ''}`;
+    card.innerHTML = `
+      <div class="block-card-top">
+        <span class="block-name">${item.name}</span>
+        <span class="block-badge${item.slotType === 'edge' ? ' edge' : ''}">${item.slotType}</span>
+      </div>
+      <div class="block-hint">${item.hint}</div>
+    `;
+    card.addEventListener('click', () => {
+      controller.setActiveBlock(item.id);
+      if (controller.mode !== 'place') controller.setMode('place');
+      renderPalette();
+    });
+    el.paletteList.appendChild(card);
   }
-  if (arch === 'courtyard') {
-    return {
-      hero: { pos: [17.5, 10.5, 29.0], target: [0, 3.4, 1.2] },
-      detail: { pos: [6.0, 4.2, 14.8], target: [0, 3.4, -2.5] },
-      top: { pos: [0, 36, 22], target: [0, 1.0, 0] },
-    };
-  }
-  if (arch === 'pavilion') {
-    return {
-      hero: { pos: [9.5, 4.6, 13.2], target: [0, 3.2, 0] },
-      detail: { pos: [4.2, 3.4, 6.4], target: [0, 3.6, 0] },
-      top: { pos: [0, 15, 11], target: [0, 2.0, 0] },
-    };
-  }
-  // temple_hall
+}
+
+function syncUIState() {
+  const stats = controller.getStats();
+  el.statBlocks.textContent = `${stats.blocks} blocks`;
+  el.statTris.textContent = `${stats.tris.toLocaleString()} tris`;
+  el.statObjects.textContent = `${stats.meshes.toLocaleString()} meshes`;
+
+  el.toolPlace.classList.toggle('active', controller.mode === 'place');
+  el.toolSelect.classList.toggle('active', controller.mode === 'select');
+  el.toolErase.classList.toggle('active', controller.mode === 'erase');
+  el.toolGrid.classList.toggle('active', controller.gridHelper.visible);
+}
+
+function getBlueprintCam() {
+  const meta = BLUEPRINT_META.find((m) => m.id === el.blueprint.value) || BLUEPRINT_META[0];
   return {
-    hero: { pos: [16.0, h * 0.62, 21.5], target: [0, h * 0.42, 0] },
-    detail: { pos: [8.0, 3.2, 10.6], target: [0.8, 2.7, 1.8] },
-    top: { pos: [0, r * 2.1, r * 1.35], target: [0, 2.2, 0] },
+    hero: meta.camHero,
+    detail: meta.camDetail,
+    top: { pos: [0, 24, 15], target: [0, 1.5, 0] },
   };
 }
 
@@ -130,92 +164,56 @@ function setActiveCamBtn(btn) {
   if (btn) btn.classList.add('active');
 }
 
-function rebuildArchitecture(resetCamera = true) {
-  syncConditionalControls();
-
-  if (currentGroup) {
-    studio.scene.remove(currentGroup);
-    disposeGroup(currentGroup);
-  }
-  if (currentMats) {
-    disposeMaterialLibrary(currentMats);
-  }
-
-  const arch = el.archetype.value;
-  const styleName = el.style.value;
-  const style = getStyle(styleName);
-  const tilePattern = el.tilePattern.value;
-  const tileDensity = parseFloat(el.tiles.value);
-  const pillarSegments = parseInt(el.pillars.value, 10);
-  const seed = parseInt(el.seed.value, 10) || 42;
-  const baysX = parseInt(el.bays.value, 10);
-  const tiers = parseInt(el.tiers.value, 10);
-  const doubleEave = el.doubleEave.checked;
-
-  el.valBays.textContent = `${baysX} × 3`;
-  el.valTiers.textContent = `${tiers}`;
-  el.valTiles.textContent = tileDensity.toFixed(2);
-  el.valPillars.textContent = `${pillarSegments}`;
-
-  currentMats = createMaterialLibrary(style.weathering, style.shojiEmission, tilePattern);
-  studio.ground.material = currentMats.ground_gravel;
-
-  let built;
-  if (arch === 'pagoda') {
-    built = generatePagoda({ styleName, tiers, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
-  } else if (arch === 'gate') {
-    built = generateGate({ styleName, tileDensity, tilePattern, pillarSegments, seed, shrineApproach: true, mats: currentMats });
-  } else if (arch === 'pavilion') {
-    built = generatePavilion({ styleName, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
-  } else if (arch === 'courtyard') {
-    built = generateCourtyard({ styleName, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
-  } else {
-    built = generateTempleHall({ styleName, baysX, baysZ: 3, doubleEave, tileDensity, tilePattern, pillarSegments, seed, mats: currentMats });
-  }
-
-  currentGroup = built.group;
-  currentMeta = { totalHeight: built.totalHeight, radius: built.radius };
-  studio.scene.add(currentGroup);
-
-  const stats = countSceneStats(currentGroup);
-  el.statTris.textContent = `${stats.tris.toLocaleString()} tris`;
-  el.statObjects.textContent = `${stats.meshes.toLocaleString()} meshes`;
-
-  if (resetCamera) {
-    const preset = getCameraPresets().hero;
-    studio.setCameraPreset(preset.pos, preset.target);
+function loadBlueprint(id, moveCam = true) {
+  const fn = BLUEPRINTS[id];
+  if (!fn) return;
+  controller.loadEntries(fn(), false);
+  if (moveCam) {
+    const cam = getBlueprintCam().hero;
+    studio.setCameraPreset(cam.pos, cam.target);
     setActiveCamBtn(el.camHero);
   }
+  showToast(`Loaded ${id.replace('_', ' ')} blueprint`);
 }
 
-// Event listeners
-el.archetype.addEventListener('change', () => {
-  if (el.archetype.value === 'gate' && el.style.value === 'chinese') {
-    el.style.value = 'japanese_shrine';
-  }
-  rebuildArchitecture(true);
-});
-el.style.addEventListener('change', () => rebuildArchitecture(false));
-el.tilePattern.addEventListener('change', () => rebuildArchitecture(false));
-el.bays.addEventListener('input', () => rebuildArchitecture(false));
-el.doubleEave.addEventListener('change', () => rebuildArchitecture(false));
-el.tiers.addEventListener('input', () => rebuildArchitecture(false));
-el.tiles.addEventListener('input', () => rebuildArchitecture(false));
-el.pillars.addEventListener('input', () => rebuildArchitecture(false));
-el.seed.addEventListener('change', () => rebuildArchitecture(false));
-el.btnRandom.addEventListener('click', () => {
-  el.seed.value = String(Math.floor(Math.random() * 9000) + 100);
-  rebuildArchitecture(false);
-});
-el.lighting.addEventListener('change', () => {
-  studio.applyLighting(el.lighting.value);
-});
+// Tool dock events
+el.toolPlace.addEventListener('click', () => controller.setMode('place'));
+el.toolSelect.addEventListener('click', () => controller.setMode('select'));
+el.toolErase.addEventListener('click', () => controller.setMode('erase'));
+el.toolRotate.addEventListener('click', () => controller.rotateAction());
+el.toolUndo.addEventListener('click', () => controller.undo());
+el.toolRedo.addEventListener('click', () => controller.redo());
+el.toolGrid.addEventListener('click', () => controller.toggleGrid());
 
+el.selectLevel.addEventListener('change', () => controller.setActiveLevel(parseInt(el.selectLevel.value, 10)));
+el.blueprint.addEventListener('change', () => loadBlueprint(el.blueprint.value, true));
+el.btnClearAll.addEventListener('click', () => {
+  controller.clearAll(true);
+  showToast('Cleared all blocks (Ctrl+Z to undo)');
+});
+el.btnSelRotate.addEventListener('click', () => controller.rotateAction());
+el.btnSelDelete.addEventListener('click', () => controller.deleteSelected());
+
+// Style & material events
+el.style.addEventListener('change', () => refreshMaterials(true));
+el.tilePattern.addEventListener('change', () => refreshMaterials(true));
+el.tiles.addEventListener('change', () => refreshMaterials(true));
+el.tiles.addEventListener('input', () => {
+  el.valTiles.textContent = parseFloat(el.tiles.value).toFixed(2);
+});
+el.lighting.addEventListener('change', () => studio.applyLighting(el.lighting.value));
+
+// Layer visibility toggles
+el.layerFoundation.addEventListener('change', () => controller.setLayerVisibility('foundation', el.layerFoundation.checked));
+el.layerStructure.addEventListener('change', () => controller.setLayerVisibility('structure', el.layerStructure.checked));
+el.layerRoof.addEventListener('change', () => controller.setLayerVisibility('roof', el.layerRoof.checked));
+el.layerProps.addEventListener('change', () => controller.setLayerVisibility('props', el.layerProps.checked));
+
+// Export / JSON / Snapshot
 el.btnExport.addEventListener('click', async () => {
-  if (!currentGroup) return;
   try {
-    showToast('Exporting binary .GLB...');
-    await exportGroupToGLB(currentGroup, `${el.archetype.value}_${el.style.value}.glb`);
+    showToast('Exporting modular .GLB...');
+    await exportGroupToGLB(controller.root, `kitbash_${el.blueprint.value}.glb`);
     showToast('Saved .GLB model');
   } catch (err) {
     console.error(err);
@@ -223,11 +221,47 @@ el.btnExport.addEventListener('click', async () => {
   }
 });
 
+el.btnSaveJson.addEventListener('click', () => {
+  const payload = JSON.stringify({
+    version: 1,
+    style: el.style.value,
+    tilePattern: el.tilePattern.value,
+    blocks: controller.serialize(),
+  }, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `kitbash_${el.blueprint.value}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Saved blueprint .JSON');
+});
+
+el.btnLoadJson.addEventListener('click', () => el.inputLoadJson.click());
+el.inputLoadJson.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.style) el.style.value = data.style;
+    if (data.tilePattern) el.tilePattern.value = data.tilePattern;
+    refreshMaterials(false);
+    controller.loadEntries(Array.isArray(data.blocks) ? data.blocks : [], true);
+    showToast('Loaded blueprint .JSON');
+  } catch (err) {
+    console.error(err);
+    showToast('Invalid JSON blueprint');
+  }
+  el.inputLoadJson.value = '';
+});
+
 el.btnPng.addEventListener('click', () => {
-  saveCanvasPNG(studio.renderer, `${el.archetype.value}_${el.style.value}.png`);
+  saveCanvasPNG(studio.renderer, `kitbash_${el.blueprint.value}.png`);
   showToast('Saved PNG snapshot');
 });
 
+// Inspector collapse
 el.btnToggle.addEventListener('click', () => {
   el.inspector.classList.add('collapsed');
   el.btnOpen.classList.remove('hidden');
@@ -237,18 +271,19 @@ el.btnOpen.addEventListener('click', () => {
   el.btnOpen.classList.add('hidden');
 });
 
+// Camera presets
 el.camHero.addEventListener('click', () => {
-  const p = getCameraPresets().hero;
+  const p = getBlueprintCam().hero;
   studio.setCameraPreset(p.pos, p.target);
   setActiveCamBtn(el.camHero);
 });
 el.camDetail.addEventListener('click', () => {
-  const p = getCameraPresets().detail;
+  const p = getBlueprintCam().detail;
   studio.setCameraPreset(p.pos, p.target);
   setActiveCamBtn(el.camDetail);
 });
 el.camTop.addEventListener('click', () => {
-  const p = getCameraPresets().top;
+  const p = getBlueprintCam().top;
   studio.setCameraPreset(p.pos, p.target);
   setActiveCamBtn(el.camTop);
 });
@@ -258,8 +293,10 @@ el.camOrbit.addEventListener('click', () => {
   el.camOrbit.classList.toggle('active', studio.controls.autoRotate);
 });
 
-// Initial build & render loop
-rebuildArchitecture(true);
+// Initial bootstrap
+refreshMaterials(false);
+renderPalette();
+loadBlueprint('temple_hall', true);
 
 let prev = performance.now();
 function animate(now) {
