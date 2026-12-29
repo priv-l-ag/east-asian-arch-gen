@@ -770,135 +770,89 @@ export function buildCurvedRoof({
     }
   }
 
-  // 6. Tight Overhanging irimoya/xieshan gable hoods & sealed front chidori-hafu dormer
-  if (gableStyle && ridgeHalfX > 0.2) {
+  // 6. Sealed front chidori-hafu ornamental dormer
+  if (gableStyle && ridgeHalfX > 0.8) {
     const matWall = mats[style.wall];
     const exp = 1.0 + curv * 1.45;
-    const gableHZ = halfZ * 0.22;
-    const vEdge = Math.max(0.25, 1.0 - gableHZ / Math.max(0.5, halfZ));
-    const yTop = ridgeY + 0.08;
-    const yBase = yEave + roofHeight * Math.pow(vEdge, exp) + 0.02;
-    const hoodD = Math.min(0.55, Math.max(0.35, (halfX - ridgeHalfX) * 0.22));
+    const dW = Math.min(3.4, halfZ * 0.56);
+    const dHW = dW * 0.5;
+    const dH = Math.min(1.55, roofHeight * 0.42);
+    const dDepth = 1.95;
+    const vPos = 0.40;
+    const zFront = (1.0 - vPos) * halfZ + 0.35;
+    const yBaseD = yEave + roofHeight * Math.pow(vPos, exp) + 0.08;
+    const yPeakD = yBaseD + dH;
+
+    const dShape = new THREE.Shape();
+    dShape.moveTo(-dHW * 1.06, yBaseD - 0.38);
+    for (let i = 8; i >= 0; i--) {
+      const t = i / 8;
+      dShape.lineTo(-dHW * 1.06 * t, yPeakD - dH * Math.pow(t, 1.16) - 0.02);
+    }
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8;
+      dShape.lineTo(dHW * 1.06 * t, yPeakD - dH * Math.pow(t, 1.16) - 0.02);
+    }
+    dShape.lineTo(dHW * 1.06, yBaseD - 0.38);
+    dShape.closePath();
+    const dGeo = new THREE.ExtrudeGeometry(dShape, { depth: dDepth, bevelEnabled: false });
+    const dMesh = new THREE.Mesh(dGeo, matWall);
+    dMesh.position.set(0, 0, zFront - dDepth);
+    group.add(enableShadow(dMesh));
+
+    // Non-coplanar base tie beam, center king-post, gegyo pendant, and peak ridge beam
+    group.add(createBox(dW * 1.14, 0.18, 0.16, matWood, [0, yBaseD + 0.06, zFront + 0.08]));
+    group.add(createBox(0.16, dH * 0.94, 0.12, matWood, [0, yBaseD + dH * 0.47, zFront + 0.06]));
+    group.add(createBox(0.28, 0.36, 0.10, matFinial, [0, yPeakD - 0.20, zFront + 0.14]));
+    group.add(createBox(0.36, 0.32, dDepth + 0.62, matRidge, [0, yPeakD + 0.14, zFront - dDepth * 0.42]));
+
+    const dRibGeo = buildBarrelArchGeo(colSp * 0.22, colSp * 0.20, 1.0, 0.02, 8);
+    dRibGeo.rotateY(Math.PI * 0.5);
+    const dRibMatrices = [];
+    const dRibZSpan = dDepth + 0.55;
+    const dRibCount = Math.max(4, Math.round(dRibZSpan / Math.max(0.28, colSp)));
+    const dRibZCenter = zFront - dDepth * 0.42;
+    const dQuat = new THREE.Quaternion();
+    const dEuler = new THREE.Euler();
+    const dPos = new THREE.Vector3();
+    const dScale = new THREE.Vector3();
+    const dMat = new THREE.Matrix4();
 
     for (const sx of [-1, 1]) {
-      const gxOut = sx * (ridgeHalfX + 0.14);
-      const triShape = new THREE.Shape();
-      triShape.moveTo(-gableHZ, yBase);
-      triShape.lineTo(gableHZ, yBase);
-      triShape.lineTo(0, yTop);
-      triShape.closePath();
-      const triGeo = new THREE.ExtrudeGeometry(triShape, { depth: hoodD * 0.72, bevelEnabled: false });
-      triGeo.rotateY(sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-      const triMesh = new THREE.Mesh(triGeo, matWall);
-      triMesh.position.set(gxOut - sx * (hoodD * 0.72), 0, 0);
-      group.add(enableShadow(triMesh));
+      for (let i = 0; i < 8; i++) {
+        const t0 = i / 8;
+        const t1 = (i + 1) / 8;
+        const x0 = sx * dHW * 1.18 * t0;
+        const x1 = sx * dHW * 1.18 * t1;
+        const yy0 = yPeakD - dH * Math.pow(t0, 1.16);
+        const yy1 = yPeakD - dH * Math.pow(t1, 1.16);
+        const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.08;
+        const slopeAng = Math.atan2(yy1 - yy0, Math.abs(x1 - x0));
+        const rotZ = sx * slopeAng;
+        const cx = (x0 + x1) * 0.5;
+        const cy = (yy0 + yy1) * 0.5;
+        group.add(createBox(len, 0.20, 0.26, matWood, [cx, cy, zFront + 0.12], [0, 0, rotZ]));
+        group.add(createBox(len, 0.16, dRibZSpan, matTile, [cx, cy + 0.14, dRibZCenter], [0, 0, rotZ]));
 
-      const px = gxOut + sx * 0.14;
-      group.add(createBox(0.08, 0.34, 0.26, matFinial, [px, yTop - 0.26, 0]));
-
-      for (const sideZ of [-1, 1]) {
-        for (let i = 0; i < 8; i++) {
-          const t0 = i / 8;
-          const t1 = (i + 1) / 8;
-          const z0 = sideZ * gableHZ * 1.06 * t0;
-          const z1 = sideZ * gableHZ * 1.06 * t1;
-          const v0 = Math.max(0, 1.0 - Math.abs(z0) / Math.max(0.5, halfZ));
-          const v1 = Math.max(0, 1.0 - Math.abs(z1) / Math.max(0.5, halfZ));
-          const yy0 = yEave + roofHeight * Math.pow(v0, exp) + 0.08;
-          const yy1 = yEave + roofHeight * Math.pow(v1, exp) + 0.08;
-          const len = Math.hypot(z1 - z0, yy1 - yy0) * 1.12;
-          const ang = Math.atan2(yy1 - yy0, z1 - z0);
-          group.add(
-            createBox(hoodD + 0.16, 0.12, len, matTile, [gxOut - sx * (hoodD * 0.28), (yy0 + yy1) * 0.5 + 0.11, (z0 + z1) * 0.5], [-ang, 0, 0])
-          );
-          group.add(
-            createBox(0.18, 0.18, len, matWood, [gxOut + sx * 0.08, (yy0 + yy1) * 0.5, (z0 + z1) * 0.5], [-ang, 0, 0])
-          );
+        // 3D half-round tile ribs seated flush on top of the dormer roof board
+        const nx = -Math.sin(rotZ);
+        const ny = Math.cos(rotZ);
+        dEuler.set(0, 0, rotZ);
+        dQuat.setFromEuler(dEuler);
+        dScale.set(len, 1, 1);
+        for (let rk = 0; rk <= dRibCount; rk++) {
+          const rz = dRibZCenter - dRibZSpan * 0.46 + (dRibZSpan * 0.92) * (rk / dRibCount);
+          dPos.set(cx + nx * 0.08, cy + 0.14 + ny * 0.08, rz);
+          dMat.compose(dPos, dQuat, dScale);
+          dRibMatrices.push(dMat.clone());
         }
       }
     }
-
-    // Front chidori-hafu ornamental dormer — oversized backing triangle eliminates daylight slits
-    if (ridgeHalfX > 0.8) {
-      const dW = Math.min(3.4, halfZ * 0.56);
-      const dHW = dW * 0.5;
-      const dH = Math.min(1.55, roofHeight * 0.42);
-      const dDepth = 1.95;
-      const vPos = 0.40;
-      const zFront = (1.0 - vPos) * halfZ + 0.35;
-      const yBaseD = yEave + roofHeight * Math.pow(vPos, exp) + 0.08;
-      const yPeakD = yBaseD + dH;
-
-      const dShape = new THREE.Shape();
-      dShape.moveTo(-dHW * 1.06, yBaseD - 0.12);
-      for (let i = 8; i >= 0; i--) {
-        const t = i / 8;
-        dShape.lineTo(-dHW * 1.06 * t, yPeakD - dH * Math.pow(t, 1.16) + 0.04);
-      }
-      for (let i = 1; i <= 8; i++) {
-        const t = i / 8;
-        dShape.lineTo(dHW * 1.06 * t, yPeakD - dH * Math.pow(t, 1.16) + 0.04);
-      }
-      dShape.lineTo(dHW * 1.06, yBaseD - 0.12);
-      dShape.closePath();
-      const dGeo = new THREE.ExtrudeGeometry(dShape, { depth: dDepth, bevelEnabled: false });
-      const dMesh = new THREE.Mesh(dGeo, matWall);
-      dMesh.position.set(0, 0, zFront - dDepth);
-      group.add(enableShadow(dMesh));
-
-      group.add(createBox(dW * 1.10, 0.16, 0.18, matWood, [0, yBaseD + 0.08, zFront + 0.05]));
-      group.add(createBox(0.16, dH * 0.96, 0.18, matWood, [0, yBaseD + dH * 0.48, zFront + 0.05]));
-      group.add(createBox(0.28, 0.34, 0.10, matFinial, [0, yPeakD - 0.24, zFront + 0.15]));
-      group.add(createBox(0.30, 0.28, dDepth + 0.60, matTile, [0, yPeakD + 0.18, zFront - dDepth * 0.42]));
-
-      const dRibGeo = buildBarrelArchGeo(colSp * 0.22, colSp * 0.20, 1.0, 0.02, 8);
-      dRibGeo.rotateY(Math.PI * 0.5);
-      const dRibMatrices = [];
-      const dRibZSpan = dDepth + 0.55;
-      const dRibCount = Math.max(4, Math.round(dRibZSpan / Math.max(0.28, colSp)));
-      const dRibZCenter = zFront - dDepth * 0.42;
-      const dQuat = new THREE.Quaternion();
-      const dEuler = new THREE.Euler();
-      const dPos = new THREE.Vector3();
-      const dScale = new THREE.Vector3();
-      const dMat = new THREE.Matrix4();
-
-      for (const sx of [-1, 1]) {
-        for (let i = 0; i < 8; i++) {
-          const t0 = i === 0 ? 0.03 : i / 8;
-          const t1 = (i + 1) / 8;
-          const x0 = sx * dHW * 1.18 * t0;
-          const x1 = sx * dHW * 1.18 * t1;
-          const yy0 = yPeakD - dH * Math.pow(t0, 1.16);
-          const yy1 = yPeakD - dH * Math.pow(t1, 1.16);
-          const len = Math.hypot(x1 - x0, yy1 - yy0) * 1.08;
-          const slopeAng = Math.atan2(yy1 - yy0, Math.abs(x1 - x0));
-          const rotZ = sx * slopeAng;
-          const cx = (x0 + x1) * 0.5;
-          const cy = (yy0 + yy1) * 0.5;
-          group.add(createBox(len, 0.20, 0.26, matWood, [cx, cy, zFront + 0.12], [0, 0, rotZ]));
-          group.add(createBox(len, 0.16, dRibZSpan, matTile, [cx, cy + 0.14, dRibZCenter], [0, 0, rotZ]));
-
-          // 3D half-round tile ribs running down the dormer slope (normal ALWAYS upward +Y)
-          const nx = -Math.sin(rotZ);
-          const ny = Math.cos(rotZ);
-          dEuler.set(0, 0, rotZ);
-          dQuat.setFromEuler(dEuler);
-          dScale.set(len, 1, 1);
-          for (let rk = 0; rk <= dRibCount; rk++) {
-            const rz = dRibZCenter - dRibZSpan * 0.46 + (dRibZSpan * 0.92) * (rk / dRibCount);
-            dPos.set(cx + nx * 0.18, cy + 0.14 + ny * 0.18, rz);
-            dMat.compose(dPos, dQuat, dScale);
-            dRibMatrices.push(dMat.clone());
-          }
-        }
-      }
-      if (dRibMatrices.length > 0) {
-        const dRibMesh = new THREE.InstancedMesh(dRibGeo, matTile, dRibMatrices.length);
-        dRibMatrices.forEach((m, idx) => dRibMesh.setMatrixAt(idx, m));
-        dRibMesh.instanceMatrix.needsUpdate = true;
-        group.add(enableShadow(dRibMesh));
-      }
+    if (dRibMatrices.length > 0) {
+      const dRibMesh = new THREE.InstancedMesh(dRibGeo, matTile, dRibMatrices.length);
+      dRibMatrices.forEach((m, idx) => dRibMesh.setMatrixAt(idx, m));
+      dRibMesh.instanceMatrix.needsUpdate = true;
+      group.add(enableShadow(dRibMesh));
     }
   }
 
