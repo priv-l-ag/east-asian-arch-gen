@@ -24,6 +24,16 @@ A **photorealistic procedural Chinese & Japanese architecture 3D mesh generator*
 - **Blender 4.0+ Photogrammetry & Procedural PBR Shaders:** Real 2K CC0 Poly Haven (and Quixel Megascans compatible) maps with procedural fallback, Ambient Occlusion crevice darkening, and Nishita physical sky lighting.
 - **Clean Export:** `.glb` (glTF 2.0), `.fbx`, and `.blend`.
 
+## Standalone Three.js Web App (`web/`)
+Run the interactive 3D studio directly in your browser (no Blender required) with live archetype switching, procedural PBR textures, physical sky lighting presets, camera presets, PNG snapshots, and one-click binary `.glb` export:
+
+```bash
+cd web
+npm install
+npm run dev      # http://localhost:5173
+# npm run build  # static production bundle in web/dist/
+```
+
 ## Archetypes & Styles
 | Archetype | Details |
 | :--- | :--- |
