@@ -53,7 +53,12 @@ export function buildCurvedRoof({
   const group = new THREE.Group();
   const rng = makeRng(seed);
   const matTile = mats[style.tile];
-  const matRidge = mats[style.ridge];
+  const matRidge =
+    style.tile === 'tile_glazed_gold'
+      ? mats.tile_ridge_gold || mats[style.ridge]
+      : style.tile === 'tile_glazed_jade'
+        ? mats.tile_ridge_jade || mats[style.ridge]
+        : mats.tile_ridge_ibushi || mats[style.ridge];
   const matRafter = mats[style.woodRafter];
   const matWood = mats[style.woodPrimary];
   const matFinial = mats[style.finial];
@@ -691,9 +696,44 @@ export function buildCurvedRoof({
     group.add(enableShadow(eMesh));
   }
 
-  // 4. Swept Corner Hip Ridges + Imperial Zoushou Ridge Figurines + Connected Wind Bells
+  // UV scaling helpers so ridge ceramic tile textures repeat crisply instead of stretching
+  const scaleTubeUVs = (geo, repeatU, repeatV) => {
+    const uv = geo.attributes.uv;
+    if (!uv) return;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * repeatU, uv.getY(i) * repeatV);
+    }
+    uv.needsUpdate = true;
+  };
+  const scaleBoxUVs = (geo, w, h, d, tileSize = 0.42) => {
+    const uv = geo.attributes.uv;
+    if (!uv) return;
+    // BoxGeometry face order: +X,-X (d×h), +Y,-Y (w×d), +Z,-Z (w×h) — 4 verts per face
+    const faceScales = [
+      [d / tileSize, h / tileSize],
+      [d / tileSize, h / tileSize],
+      [w / tileSize, d / tileSize],
+      [w / tileSize, d / tileSize],
+      [w / tileSize, h / tileSize],
+      [w / tileSize, h / tileSize],
+    ];
+    for (let f = 0; f < 6; f++) {
+      const [su, sv] = faceScales[f];
+      for (let k = 0; k < 4; k++) {
+        const idx = f * 4 + k;
+        if (idx < uv.count) uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+      }
+    }
+    uv.needsUpdate = true;
+  };
+
+  // 4. Swept Corner Hip Ridges + 3D Saddle Cap Tiles + Unified Seated Zoushou + Connected Wind Bells
   const ridgeW = Math.max(0.16, colSp * 0.72);
   const ridgeH = Math.max(0.18, colSp * 0.85);
+  const hipCapGeo = buildBarrelArchGeo(ridgeW * 0.60, ridgeW * 0.58, 0.24, 0.028, 10);
+  const hipCapMatrices = [];
+  const capDummy = new THREE.Object3D();
+
   for (let fidx = 0; fidx < 4; fidx++) {
     const pts = [];
     const bedPts = [];
@@ -711,34 +751,58 @@ export function buildCurvedRoof({
     }
     if (bedPts.length >= 2) {
       const bedCurve = new THREE.CatmullRomCurve3(bedPts);
+      const bedLen = bedCurve.getLength();
       const bedGeo = new THREE.TubeGeometry(bedCurve, Math.max(8, bedPts.length), ridgeW * 0.72, 8, false);
+      scaleTubeUVs(bedGeo, Math.max(4, Math.round(bedLen / 0.32)), 2);
       group.add(enableShadow(new THREE.Mesh(bedGeo, matRidge)));
     }
     if (pts.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(pts);
+      const curveLen = curve.getLength();
       const tubeGeo = new THREE.TubeGeometry(curve, Math.max(8, pts.length), ridgeW * 0.56, 8, false);
+      scaleTubeUVs(tubeGeo, Math.max(4, Math.round(curveLen / 0.32)), 2);
       group.add(enableShadow(new THREE.Mesh(tubeGeo, matRidge)));
+
+      // 3D curved ridge-cap saddle tiles along the hip ridge
+      const nCaps = Math.max(3, Math.floor(curveLen / 0.32));
+      for (let ci = 1; ci < nCaps; ci++) {
+        const u = ci / nCaps;
+        const cp = curve.getPointAt(u);
+        const ct = curve.getTangentAt(u);
+        capDummy.position.set(cp.x, cp.y + ridgeW * 0.08, cp.z);
+        capDummy.lookAt(cp.x + ct.x, cp.y + ridgeW * 0.08 + ct.y, cp.z + ct.z);
+        capDummy.scale.set(1, 1, 1);
+        capDummy.updateMatrix();
+        hipCapMatrices.push(capDummy.matrix.clone());
+      }
     }
 
-    const tip = pts[0].clone().add(new THREE.Vector3(0, ridgeH * 0.28, 0));
-    group.add(
-      createBox(
-        ridgeW * 0.92,
-        ridgeH * 1.15,
-        ridgeW * 1.35,
-        matRidge,
-        [tip.x, tip.y, tip.z],
-        [0.25, Math.atan2(pts[0].x - pts[1].x, pts[0].z - pts[1].z), 0]
-      )
-    );
+    const tip = pts[0].clone().add(new THREE.Vector3(0, ridgeH * 0.24, 0));
+    const tipGeo = new THREE.BoxGeometry(ridgeW * 0.92, ridgeH * 1.10, ridgeW * 1.32);
+    scaleBoxUVs(tipGeo, ridgeW * 0.92, ridgeH * 1.10, ridgeW * 1.32, 0.36);
+    const tipMesh = new THREE.Mesh(tipGeo, matRidge);
+    tipMesh.position.set(tip.x, tip.y, tip.z);
+    tipMesh.rotation.set(0.25, Math.atan2(pts[0].x - pts[1].x, pts[0].z - pts[1].z), 0);
+    group.add(enableShadow(tipMesh));
 
+    // Single unified seated zoushou guardian figurine (zero floating cones!)
     if (style.name.startsWith('chinese')) {
       for (const idxZ of [2, 4, 6, 8]) {
         const zp = pts[idxZ];
         if (!zp) continue;
         const sz = idxZ === 2 ? 0.095 : 0.075;
-        group.add(createBox(sz * 1.1, sz * 1.5, sz * 1.4, matFinial, [zp.x, zp.y + ridgeH * 0.65, zp.z]));
-        group.add(createLatheProfile([[sz * 0.55, 0], [sz * 0.2, sz * 1.3]], matFinial, 10, [zp.x, zp.y + ridgeH * 1.2, zp.z]));
+        const seatY = zp.y + ridgeW * 0.44;
+        const zProf = [
+          [sz * 0.72, 0],
+          [sz * 0.68, sz * 0.32],
+          [sz * 0.48, sz * 0.48],
+          [sz * 0.56, sz * 0.92],
+          [sz * 0.34, sz * 1.35],
+          [sz * 0.42, sz * 1.72],
+          [sz * 0.26, sz * 2.10],
+          [sz * 0.10, sz * 2.40],
+        ];
+        group.add(createLatheProfile(zProf, matFinial, 12, [zp.x, seatY, zp.z]));
       }
     }
 
@@ -749,7 +813,6 @@ export function buildCurvedRoof({
       const by = corner.y - deckThick * 0.5;
       const bz = corner.z;
       const bellTop = by - 0.22;
-      // Suspension rod directly from roof eave corner into bell crown
       group.add(createLatheProfile([[0.012, bellTop + 0.01], [0.012, by + 0.06]], matFinial, 8, [bx, 0, bz]));
       const bellProf = [
         [0.088, bellTop - 0.22],
@@ -759,35 +822,95 @@ export function buildCurvedRoof({
         [0.024, bellTop + 0.03],
       ];
       group.add(createLatheProfile(bellProf, matFinial, 18, [bx, 0, bz]));
-      // Continuous vertical clapper rod connecting inside bell directly into wind-catcher vane
       group.add(createLatheProfile([[0.009, bellTop - 0.48], [0.009, bellTop - 0.14]], matFinial, 8, [bx, 0, bz]));
       group.add(createBox(0.095, 0.14, 0.014, matFinial, [bx, bellTop - 0.50, bz], [0, 0.78, 0]));
     }
   }
+  if (hipCapMatrices.length > 0) {
+    const hMesh = new THREE.InstancedMesh(hipCapGeo, matRidge, hipCapMatrices.length);
+    hipCapMatrices.forEach((m, i) => hMesh.setMatrixAt(i, m));
+    hMesh.instanceMatrix.needsUpdate = true;
+    group.add(enableShadow(hMesh));
+  }
 
-  // 5. Main Horizontal Top Ridge + Finials
+  // 5. Main Horizontal Top Ridge + 3D Crown Ribs + Sculpted Chiwen Dragon-Tail Finials
   const ridgeY = yEave + roofHeight;
   if (ridgeHalfX > 0.08 && !innerCutout) {
     const mrW = ridgeW * 1.35;
     const mrH = ridgeH * 1.85;
-    group.add(createBox(ridgeHalfX * 2.0 + mrW * 0.6, mrH, mrW, matRidge, [0, ridgeY + mrH * 0.36, 0]));
-    group.add(createBox(ridgeHalfX * 2.0 + mrW * 0.85, mrH * 0.38, mrW * 0.62, matRidge, [0, ridgeY + mrH * 0.95, 0]));
+    const mrLen = ridgeHalfX * 2.0 + mrW * 0.6;
+    const crownLen = ridgeHalfX * 2.0 + mrW * 0.85;
+
+    const mrGeo = new THREE.BoxGeometry(mrLen, mrH, mrW);
+    scaleBoxUVs(mrGeo, mrLen, mrH, mrW, 0.42);
+    const mrMesh = new THREE.Mesh(mrGeo, matRidge);
+    mrMesh.position.set(0, ridgeY + mrH * 0.36, 0);
+    group.add(enableShadow(mrMesh));
+
+    const crGeo = new THREE.BoxGeometry(crownLen, mrH * 0.36, mrW * 0.74);
+    scaleBoxUVs(crGeo, crownLen, mrH * 0.36, mrW * 0.74, 0.42);
+    const crMesh = new THREE.Mesh(crGeo, matRidge);
+    crMesh.position.set(0, ridgeY + mrH * 0.96, 0);
+    group.add(enableShadow(crMesh));
+
+    // Instanced 3D ridge-cap tile ribs across the top of the main ridge
+    const ribSpacing = 0.22;
+    const nRibs = Math.max(4, Math.floor(mrLen / ribSpacing));
+    const mRibGeo = buildBarrelArchGeo(mrW * 0.40, mrW * 0.40, 0.14, 0.022, 10);
+    mRibGeo.rotateY(Math.PI * 0.5);
+    const mRibMesh = new THREE.InstancedMesh(mRibGeo, matRidge, nRibs);
+    for (let ri = 0; ri < nRibs; ri++) {
+      const rx = -mrLen * 0.48 + (mrLen * 0.96) * (ri / Math.max(1, nRibs - 1));
+      capDummy.position.set(rx, ridgeY + mrH * 1.10, 0);
+      capDummy.rotation.set(0, 0, 0);
+      capDummy.scale.set(1, 1, 1);
+      capDummy.updateMatrix();
+      mRibMesh.setMatrixAt(ri, capDummy.matrix);
+    }
+    mRibMesh.instanceMatrix.needsUpdate = true;
+    group.add(enableShadow(mRibMesh));
+
+    // Sculpted S-curved Chiwen dragon-tail finials seated flush into both ends of the main ridge
+    const buildChiwenGeo = (w, h, depth) => {
+      const shape = new THREE.Shape();
+      // Stepped lotus pedestal base
+      shape.moveTo(-w * 0.48, 0);
+      shape.lineTo(w * 0.48, 0);
+      shape.lineTo(w * 0.48, h * 0.14);
+      shape.lineTo(w * 0.40, h * 0.20);
+      // Inner S-curved chest facing ridge center
+      shape.bezierCurveTo(w * 0.52, h * 0.42, w * 0.30, h * 0.72, w * 0.08, h * 0.92);
+      // Curled tail crest tip
+      shape.bezierCurveTo(-w * 0.08, h * 1.06, -w * 0.34, h * 1.04, -w * 0.42, h * 0.86);
+      shape.bezierCurveTo(-w * 0.26, h * 0.86, -w * 0.20, h * 0.76, -w * 0.26, h * 0.64);
+      // Outer dorsal spine curving back down into pedestal
+      shape.bezierCurveTo(-w * 0.48, h * 0.52, -w * 0.54, h * 0.30, -w * 0.42, h * 0.20);
+      shape.lineTo(-w * 0.48, h * 0.14);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelThickness: depth * 0.16,
+        bevelSize: w * 0.04,
+        bevelSegments: 2,
+        curveSegments: 12,
+      });
+      geo.translate(0, 0, -depth * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const cwW = mrW * 1.45;
+    const cwH = mrH * 2.25;
+    const cwD = mrW * 0.78;
+    const cwGeo = buildChiwenGeo(cwW, cwH, cwD);
     for (const sx of [-1, 1]) {
-      const fx = sx * (ridgeHalfX + mrW * 0.28);
-      group.add(createBox(mrW * 0.85, mrH * 1.65, mrW * 1.25, matFinial, [fx, ridgeY + mrH * 0.88, 0]));
-      group.add(
-        createLatheProfile(
-          [
-            [mrW * 0.35, 0],
-            [mrW * 0.22, mrH * 0.65],
-            [mrW * 0.10, mrH * 1.25],
-          ],
-          matFinial,
-          18,
-          [fx + sx * 0.06, ridgeY + mrH * 1.5, 0],
-          [0, 0, sx * -0.25]
-        )
-      );
+      const fx = sx * (ridgeHalfX + mrW * 0.24);
+      const cw = new THREE.Mesh(cwGeo, matFinial);
+      cw.position.set(fx, ridgeY + mrH * 0.04, 0);
+      // Mirror so dragon chest bites the ridge center and tail curls outward
+      cw.scale.x = sx > 0 ? -1 : 1;
+      group.add(enableShadow(cw));
     }
   }
 

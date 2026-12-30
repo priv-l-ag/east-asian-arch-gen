@@ -485,6 +485,101 @@ function createMitsudomoeMedallionTextures(baseHex = '#6d7682', accentHex = '#2a
   return { cAlbedo, cBump };
 }
 
+function createRidgeTileTextures(baseHex, darkHex, size = 256) {
+  const cAlbedo = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const ctxA = cAlbedo.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+
+  // Base glazed ceramic tone
+  ctxA.fillStyle = baseHex;
+  ctxA.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#8a8a8a';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Subtle horizontal ceramic glaze gradient bands
+  const g = ctxA.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0.0, 'rgba(255,255,255,0.16)');
+  g.addColorStop(0.18, 'rgba(0,0,0,0.12)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.10)');
+  g.addColorStop(0.82, 'rgba(0,0,0,0.16)');
+  g.addColorStop(1.0, 'rgba(0,0,0,0.22)');
+  ctxA.fillStyle = g;
+  ctxA.fillRect(0, 0, size, size);
+
+  // Crisp vertical ceramic ridge-block mortar seams (4 blocks per tile)
+  const blocks = 4;
+  const bw = size / blocks;
+  for (let i = 0; i < blocks; i++) {
+    const x = i * bw;
+    ctxA.fillStyle = darkHex;
+    ctxA.globalAlpha = 0.55;
+    ctxA.fillRect(x, 0, 3, size);
+    ctxA.globalAlpha = 1.0;
+
+    ctxA.fillStyle = 'rgba(255,255,255,0.16)';
+    ctxA.fillRect(x + 3, 0, 2, size);
+
+    ctxB.fillStyle = '#262626';
+    ctxB.fillRect(x, 0, 4, size);
+    ctxB.fillStyle = '#d4d4d4';
+    ctxB.fillRect(x + 4, 0, 3, size);
+
+    // Subtle carved lotus/cloud relief diamond medallion inside each ridge block
+    const cx = x + bw * 0.5;
+    const cy = size * 0.5;
+    const rw = bw * 0.30;
+    const rh = size * 0.16;
+    ctxA.strokeStyle = darkHex;
+    ctxA.lineWidth = 2.5;
+    ctxA.globalAlpha = 0.42;
+    ctxA.beginPath();
+    ctxA.moveTo(cx, cy - rh);
+    ctxA.lineTo(cx + rw, cy);
+    ctxA.lineTo(cx, cy + rh);
+    ctxA.lineTo(cx - rw, cy);
+    ctxA.closePath();
+    ctxA.stroke();
+    ctxA.globalAlpha = 1.0;
+
+    ctxB.strokeStyle = '#ececec';
+    ctxB.lineWidth = 4;
+    ctxB.beginPath();
+    ctxB.moveTo(cx, cy - rh);
+    ctxB.lineTo(cx + rw, cy);
+    ctxB.lineTo(cx, cy + rh);
+    ctxB.lineTo(cx - rw, cy);
+    ctxB.closePath();
+    ctxB.stroke();
+  }
+
+  // Raised horizontal bead moldings along top & bottom edges
+  for (const frac of [0.14, 0.24, 0.76, 0.86]) {
+    const y = Math.round(size * frac);
+    ctxA.fillStyle = darkHex;
+    ctxA.globalAlpha = 0.48;
+    ctxA.fillRect(0, y - 3, size, 3);
+    ctxA.globalAlpha = 1.0;
+    ctxA.fillStyle = 'rgba(255,255,255,0.22)';
+    ctxA.fillRect(0, y, size, 4);
+
+    ctxB.fillStyle = '#383838';
+    ctxB.fillRect(0, y - 3, size, 3);
+    ctxB.fillStyle = '#f0f0f0';
+    ctxB.fillRect(0, y, size, 5);
+  }
+
+  // Fine micro-grain speckle for natural ceramic patina
+  for (let i = 0; i < 650; i++) {
+    const px = hash2D(i, 1, 311) * size;
+    const py = hash2D(i, 2, 311) * size;
+    ctxA.fillStyle = hash2D(i, 3, 311) > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    ctxA.fillRect(px, py, 2, 2);
+  }
+
+  return { cAlbedo, cBump };
+}
+
 export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0, tilePattern = 'traditional') {
   const textures = [];
   const track = (t) => {
@@ -649,6 +744,24 @@ export function createMaterialLibrary(weathering = 0.4, shojiEmission = 1.0, til
       const map = track(configureTexture(lm.cAlbedo, { repeatX: 1, repeatY: 1 }));
       const bump = track(configureTexture(lm.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
       return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.042, roughness: 0.22, metalness: 0.14, clearcoat: 0.82 });
+    })(),
+    tile_ridge_gold: (() => {
+      const rt = createRidgeTileTextures('#dda22b', '#87570d', 256);
+      const map = track(configureTexture(rt.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(rt.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.042, roughness: 0.24, metalness: 0.14, clearcoat: 0.82, clearcoatRoughness: 0.12 });
+    })(),
+    tile_ridge_jade: (() => {
+      const rt = createRidgeTileTextures('#217859', '#0e412f', 256);
+      const map = track(configureTexture(rt.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(rt.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.042, roughness: 0.25, metalness: 0.10, clearcoat: 0.78, clearcoatRoughness: 0.14 });
+    })(),
+    tile_ridge_ibushi: (() => {
+      const rt = createRidgeTileTextures('#565d66', '#23272c', 256);
+      const map = track(configureTexture(rt.cAlbedo, { repeatX: 1, repeatY: 1 }));
+      const bump = track(configureTexture(rt.cBump, { repeatX: 1, repeatY: 1, isColor: false }));
+      return new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.045, roughness: 0.42, metalness: 0.26, clearcoat: 0.30, clearcoatRoughness: 0.28 });
     })(),
     plaster_shikkui: new THREE.MeshStandardMaterial({
       map: plasterMap,

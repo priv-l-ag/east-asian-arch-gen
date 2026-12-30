@@ -687,13 +687,13 @@ export function buildModularBlock(
       const midX = (xMin + xMax) * 0.5;
       const midZ = (zMin + zMax) * 0.5;
 
-      // Floor slab matching inset outer wall perimeter (prevents upper-story floors poking through lower roofs)
-      group.add(createBox(spanX + 0.08, floorH, spanZ + 0.08, matDark, [midX, floorH * 0.5, midZ]));
+      // Inset interior floor slab strictly inside plinths so it never lifts plinths or pokes through lower roofs
+      group.add(createBox(Math.max(0.4, spanX - 0.36), 0.06, Math.max(0.4, spanZ - 0.36), matDark, [midX, 0.03, midZ]));
       for (const px of [xMin, xMax]) {
         for (const pz of [zMin, zMax]) {
-          // Seat plinth & pillar flush ON TOP of floor slab (y = 0.08) so zero stone pokes through slab edge
-          group.add(createPlinth({ colRadius: colR, height: 0.24, material: matStone, segments: pillarSegments, styleType: style.foundationType, pos: [px, floorH + 0.12, pz] }));
-          group.add(createEntasisPillar({ radiusBottom: colR, radiusTop: colR * style.columnTaper, height: colH - floorH, material: matWood, segments: pillarSegments, pos: [px, floorH + (colH - floorH) * 0.5, pz] }));
+          // Seat plinth & pillar flush at y = 0.00 directly onto terrace / story below (zero floating gap)
+          group.add(createPlinth({ colRadius: colR, height: 0.24, material: matStone, segments: pillarSegments, styleType: style.foundationType, pos: [px, 0.12, pz] }));
+          group.add(createEntasisPillar({ radiusBottom: colR, radiusTop: colR * style.columnTaper, height: colH, material: matWood, segments: pillarSegments, pos: [px, colH * 0.5, pz] }));
         }
       }
       // Recessed perimeter ceiling tie beams & ceiling slab strictly inside outer wall bounds
