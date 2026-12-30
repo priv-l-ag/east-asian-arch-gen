@@ -458,9 +458,12 @@ export function buildCurvedRoof({
   const dormerExp = 1.0 + curv * 1.45;
   const dormerW = Math.min(3.4, halfZ * 0.56);
   const dormerHW = dormerW * 0.5;
-  const dormerDepth = Math.max(1.95, halfZ * 0.65);
+  const dormerH = Math.min(1.55, roofHeight * 0.42);
   const dormerVPos = 0.40;
   const dormerZFront = (1.0 - dormerVPos) * halfZ + 0.35;
+  const dormerDepth = Math.min(Math.max(1.95, halfZ * 0.65), Math.max(1.2, dormerZFront - 0.08));
+  const dormerYBase = yEave + roofHeight * Math.pow(dormerVPos, dormerExp) + 0.08;
+  const dormerYPeak = dormerYBase + dormerH;
 
   const evalHalfSpan = (vVal, fidx) => evalPt(1.0, vVal, fidx).distanceTo(evalPt(-1.0, vVal, fidx)) * 0.5;
 
@@ -539,11 +542,15 @@ export function buildCurvedRoof({
         if (
           fidx === 0 &&
           hasDormer &&
-          Math.abs(p.x) < dormerHW * 0.88 &&
-          p.z < dormerZFront - 0.14 &&
-          p.z > dormerZFront - dormerDepth * 0.65
+          Math.abs(p.x) < dormerHW * 1.12 &&
+          p.z < dormerZFront - 0.06 &&
+          p.z > dormerZFront - dormerDepth - 0.25
         ) {
-          continue;
+          const dt = Math.min(1.0, Math.abs(p.x) / (dormerHW * 1.18));
+          const yDormerRoof = dormerYPeak - dormerH * Math.pow(dt, 1.16) + 0.10;
+          if (p.y < yDormerRoof) {
+            continue;
+          }
         }
 
         // Compute tanY at CONSTANT xOff (fixes diagonal hip-roof tile twist!)
@@ -917,15 +924,13 @@ export function buildCurvedRoof({
   // 6. Sealed front chidori-hafu ornamental dormer
   if (gableStyle && ridgeHalfX > 0.8) {
     const matWall = mats[style.wall];
-    const exp = 1.0 + curv * 1.45;
-    const dW = Math.min(3.4, halfZ * 0.56);
-    const dHW = dW * 0.5;
-    const dH = Math.min(1.55, roofHeight * 0.42);
+    const dW = dormerW;
+    const dHW = dormerHW;
+    const dH = dormerH;
     const dDepth = dormerDepth;
-    const vPos = 0.40;
-    const zFront = (1.0 - vPos) * halfZ + 0.35;
-    const yBaseD = yEave + roofHeight * Math.pow(vPos, exp) + 0.08;
-    const yPeakD = yBaseD + dH;
+    const zFront = dormerZFront;
+    const yBaseD = dormerYBase;
+    const yPeakD = dormerYPeak;
 
     const dShape = new THREE.Shape();
     dShape.moveTo(-dHW * 1.06, yBaseD - 0.38);
@@ -944,11 +949,16 @@ export function buildCurvedRoof({
     dMesh.position.set(0, 0, zFront - dDepth);
     group.add(enableShadow(dMesh));
 
-    // Non-coplanar base tie beam, center king-post, gegyo pendant, and peak ridge beam
+    // Non-coplanar base tie beam, center king-post, gegyo pendant, and UV-scaled peak ridge beam
     group.add(createBox(dW * 1.14, 0.18, 0.16, matWood, [0, yBaseD + 0.06, zFront + 0.08]));
     group.add(createBox(0.16, dH * 0.94, 0.12, matWood, [0, yBaseD + dH * 0.47, zFront + 0.06]));
     group.add(createBox(0.28, 0.36, 0.10, matFinial, [0, yPeakD - 0.20, zFront + 0.14]));
-    group.add(createBox(0.36, 0.32, dDepth + 0.62, matRidge, [0, yPeakD + 0.14, zFront - dDepth * 0.42]));
+    const dRidgeLen = dDepth + 0.62;
+    const dRidgeGeo = new THREE.BoxGeometry(0.36, 0.32, dRidgeLen);
+    scaleBoxUVs(dRidgeGeo, 0.36, 0.32, dRidgeLen, 0.42);
+    const dRidgeMesh = new THREE.Mesh(dRidgeGeo, matRidge);
+    dRidgeMesh.position.set(0, yPeakD + 0.14, zFront - dDepth * 0.42);
+    group.add(enableShadow(dRidgeMesh));
 
     const dRibGeo = buildBarrelArchGeo(colSp * 0.22, colSp * 0.20, 1.0, 0.02, 8);
     dRibGeo.rotateY(Math.PI * 0.5);
@@ -976,7 +986,12 @@ export function buildCurvedRoof({
         const cx = (x0 + x1) * 0.5;
         const cy = (yy0 + yy1) * 0.5;
         group.add(createBox(len, 0.20, 0.26, matWood, [cx, cy, zFront + 0.12], [0, 0, rotZ]));
-        group.add(createBox(len, 0.16, dRibZSpan, matTile, [cx, cy + 0.14, dRibZCenter], [0, 0, rotZ]));
+        const dBoardGeo = new THREE.BoxGeometry(len, 0.16, dRibZSpan);
+        scaleBoxUVs(dBoardGeo, len, 0.16, dRibZSpan, 0.42);
+        const dBoardMesh = new THREE.Mesh(dBoardGeo, matTile);
+        dBoardMesh.position.set(cx, cy + 0.14, dRibZCenter);
+        dBoardMesh.rotation.set(0, 0, rotZ);
+        group.add(enableShadow(dBoardMesh));
 
         // 3D half-round tile ribs seated flush on top of the dormer roof board
         const nx = -Math.sin(rotZ);

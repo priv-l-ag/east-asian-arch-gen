@@ -178,30 +178,44 @@ export class KitbashController {
     if (e === 0) {
       const left = this._hasBalustradeAt(gx - 1, gz, level, 0);
       const right = this._hasBalustradeAt(gx + 1, gz, level, 0);
-      return { left, right, skipLeftPost: false, skipRightPost: right };
+      const cornerLeft = this._hasBalustradeAt(gx, gz, level, 3);
+      const cornerRight = this._hasBalustradeAt(gx, gz, level, 1);
+      return { left, right, cornerLeft, cornerRight, skipLeftPost: false, skipRightPost: right, isSideEdge: false };
     }
     if (e === 2) {
       const left = this._hasBalustradeAt(gx + 1, gz, level, 2);
       const right = this._hasBalustradeAt(gx - 1, gz, level, 2);
-      return { left, right, skipLeftPost: false, skipRightPost: right };
+      const cornerLeft = this._hasBalustradeAt(gx, gz, level, 1);
+      const cornerRight = this._hasBalustradeAt(gx, gz, level, 3);
+      return { left, right, cornerLeft, cornerRight, skipLeftPost: false, skipRightPost: right, isSideEdge: false };
     }
     if (e === 1) {
       const left = this._hasBalustradeAt(gx, gz + 1, level, 1);
       const right = this._hasBalustradeAt(gx, gz - 1, level, 1);
+      const cornerLeft = this._hasBalustradeAt(gx, gz, level, 0);
+      const cornerRight = this._hasBalustradeAt(gx, gz, level, 2);
       return {
         left,
         right,
-        skipLeftPost: this._hasBalustradeAt(gx, gz, level, 0),
-        skipRightPost: right || this._hasBalustradeAt(gx, gz, level, 2),
+        cornerLeft,
+        cornerRight,
+        skipLeftPost: cornerLeft,
+        skipRightPost: right || cornerRight,
+        isSideEdge: true,
       };
     }
     const left = this._hasBalustradeAt(gx, gz - 1, level, 3);
     const right = this._hasBalustradeAt(gx, gz + 1, level, 3);
+    const cornerLeft = this._hasBalustradeAt(gx, gz, level, 2);
+    const cornerRight = this._hasBalustradeAt(gx, gz, level, 0);
     return {
       left,
       right,
-      skipLeftPost: this._hasBalustradeAt(gx, gz, level, 2),
-      skipRightPost: right || this._hasBalustradeAt(gx, gz, level, 0),
+      cornerLeft,
+      cornerRight,
+      skipLeftPost: cornerLeft,
+      skipRightPost: right || cornerRight,
+      isSideEdge: true,
     };
   }
 

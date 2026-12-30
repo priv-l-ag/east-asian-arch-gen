@@ -590,7 +590,7 @@ export function buildModularBlock(
     seed = 42,
     neighbors = { n: false, s: false, e: false, w: false },
     edgeNeighbors = { left: false, right: false },
-    balustradeNeighbors = { left: false, right: false, skipLeftPost: false, skipRightPost: false },
+    balustradeNeighbors = { left: false, right: false, cornerLeft: false, cornerRight: false, skipLeftPost: false, skipRightPost: false, isSideEdge: false },
   }
 ) {
   const group = new THREE.Group();
@@ -653,20 +653,63 @@ export function buildModularBlock(
       break;
     }
 
-    // 3. Stone balustrade along edge (+Z at y = FOUND_H) with unified corner/inline posts
+    // 3. Stone balustrade along edge (+Z at y = FOUND_H) cantilevered outside pillars with clean corner joinery
     case 'foundation_balustrade': {
       const y0 = FOUND_H;
-      const z = HALF_U - 0.12;
-      const xLeft = balustradeNeighbors.left ? -HALF_U : -(HALF_U - 0.12);
-      const xRight = balustradeNeighbors.right ? HALF_U : (HALF_U - 0.12);
+      const BAL_OUT = 0.28;
+      const z = HALF_U + BAL_OUT;
+      const xLeft = balustradeNeighbors.cornerLeft
+        ? -(HALF_U + BAL_OUT)
+        : balustradeNeighbors.left
+          ? -HALF_U
+          : -(HALF_U - 0.12);
+      const xRight = balustradeNeighbors.cornerRight
+        ? HALF_U + BAL_OUT
+        : balustradeNeighbors.right
+          ? HALF_U
+          : HALF_U - 0.12;
       const spanW = Math.max(0.4, xRight - xLeft);
       const cx = (xLeft + xRight) * 0.5;
-      group.add(createBox(spanW, 0.10, 0.14, matStone, [cx, y0 + 0.05, z]));
-      group.add(createBox(spanW, 0.08, 0.12, matStone, [cx, y0 + 0.72, z]));
-      group.add(createBox(Math.max(0.2, spanW - 0.20), 0.48, 0.06, matStone, [cx, y0 + 0.38, z]));
+
+      // Cantilevered terrace coping ledge & stepped corbel underneath (corner ownership on e=0/2)
+      const ledgeZMin = HALF_U - 0.04;
+      const ledgeZMax = HALF_U + BAL_OUT + 0.12;
+      const ledgeD = ledgeZMax - ledgeZMin;
+      const ledgeCZ = (ledgeZMin + ledgeZMax) * 0.5;
+      const ledgeXMin = balustradeNeighbors.isSideEdge
+        ? (balustradeNeighbors.cornerLeft ? -HALF_U : (balustradeNeighbors.left ? -HALF_U : -(HALF_U - 0.08)))
+        : (balustradeNeighbors.cornerLeft ? -(HALF_U + BAL_OUT + 0.12) : (balustradeNeighbors.left ? -HALF_U : -(HALF_U - 0.08)));
+      const ledgeXMax = balustradeNeighbors.isSideEdge
+        ? (balustradeNeighbors.cornerRight ? HALF_U : (balustradeNeighbors.right ? HALF_U : (HALF_U - 0.08)))
+        : (balustradeNeighbors.cornerRight ? (HALF_U + BAL_OUT + 0.12) : (balustradeNeighbors.right ? HALF_U : (HALF_U - 0.08)));
+      const ledgeW = Math.max(0.4, ledgeXMax - ledgeXMin);
+      const ledgeCX = (ledgeXMin + ledgeXMax) * 0.5;
+      group.add(createBox(ledgeW, 0.12, ledgeD, matStone, [ledgeCX, y0 - 0.06, ledgeCZ]));
+      group.add(createBox(ledgeW, 0.10, ledgeD * 0.78, matStone, [ledgeCX, y0 - 0.17, ledgeZMin + ledgeD * 0.39]));
+
+      // Forbidden-City style curb, molded handrail, and 2 framed carved panels
+      group.add(createBox(spanW, 0.11, 0.15, matStone, [cx, y0 + 0.055, z]));
+      group.add(createBox(spanW, 0.09, 0.15, matStone, [cx, y0 + 0.735, z]));
+      const panelSpan = Math.max(0.24, spanW - 0.18);
+      group.add(createBox(panelSpan, 0.58, 0.05, matStone, [cx, y0 + 0.40, z]));
+      // Center vertical stile dividing panel into two bays
+      group.add(createBox(0.09, 0.58, 0.11, matStone, [cx, y0 + 0.40, z]));
+      // Inner border trim on both faces of each panel bay
+      const bayW = Math.max(0.14, (panelSpan - 0.12) * 0.5);
+      if (bayW > 0.22) {
+        for (const side of [-1, 1]) {
+          const bx = cx + side * (0.045 + bayW * 0.5);
+          for (const faceZ of [-0.03, 0.03]) {
+            addRectTrim(group, bx, y0 + 0.40, z + faceZ, bayW - 0.10, 0.38, 0.035, 0.03, matStone, 'Z');
+          }
+        }
+      }
+
       const addPost = (px) => {
+        group.add(createBox(0.21, 0.08, 0.21, matStone, [px, y0 + 0.04, z]));
         group.add(createBox(0.18, 0.88, 0.18, matStone, [px, y0 + 0.44, z]));
-        group.add(createLatheProfile([[0.065, 0], [0.082, 0.07], [0.04, 0.16], [0.006, 0.22]], matStone, 14, [px, y0 + 0.88, z]));
+        group.add(createBox(0.22, 0.06, 0.22, matStone, [px, y0 + 0.88, z]));
+        group.add(createLatheProfile([[0.068, 0], [0.086, 0.07], [0.044, 0.16], [0.008, 0.23]], matStone, 14, [px, y0 + 0.91, z]));
       };
       if (!balustradeNeighbors.skipLeftPost) addPost(xLeft);
       if (!balustradeNeighbors.skipRightPost) addPost(xRight);
