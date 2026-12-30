@@ -5,7 +5,8 @@ export const GRID_U = 2.6;
 export const HALF_U = GRID_U * 0.5;
 export const FOUND_H = 1.2;
 export const STORY_H = 3.8;
-export const WALL_INSET = 0.24;
+export const WALL_INSET = 0.18;
+export const MAX_LEVEL = 6;
 
 /** Shared roof profile constants so every modular roof piece mates seamlessly. */
 export const ROOF_OVERHANG = 1.45;

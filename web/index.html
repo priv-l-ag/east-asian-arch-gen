@@ -50,11 +50,11 @@
     <aside class="palette" id="palette" aria-label="Modular Block Palette">
       <div class="palette-head">
         <span class="panel-label">Building Blocks</span>
-        <select id="select-level" class="level-select" title="Active Story Level">
-          <option value="0" selected>Story 1</option>
-          <option value="1">Story 2</option>
-          <option value="2">Story 3</option>
-        </select>
+        <div class="level-stepper" title="Active floor height ([ / ] keys)">
+          <button type="button" id="btn-level-down" class="step-btn" aria-label="Floor down">−</button>
+          <span id="val-level" class="step-val">Floor 1</span>
+          <button type="button" id="btn-level-up" class="step-btn" aria-label="Floor up">+</button>
+        </div>
       </div>
       <div class="tab-row" id="palette-tabs"></div>
       <div class="palette-list" id="palette-list"></div>

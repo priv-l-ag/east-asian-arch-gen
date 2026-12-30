@@ -184,6 +184,44 @@ body {
   font-size: 0.72rem !important;
 }
 
+.level-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-control);
+  border: 1px solid var(--border-subtle);
+}
+
+.step-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.step-btn:hover {
+  background: var(--bg-hover);
+  color: #f6d58f;
+}
+
+.step-val {
+  min-width: 48px;
+  text-align: center;
+  font-size: 0.71rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #f6d58f;
+}
+
 .tab-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

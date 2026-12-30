@@ -21,7 +21,9 @@ const el = {
   toolRedo: document.getElementById('tool-redo'),
   toolGrid: document.getElementById('tool-grid'),
   toolAutoRoof: document.getElementById('tool-auto-roof'),
-  selectLevel: document.getElementById('select-level'),
+  btnLevelDown: document.getElementById('btn-level-down'),
+  valLevel: document.getElementById('val-level'),
+  btnLevelUp: document.getElementById('btn-level-up'),
   paletteTabs: document.getElementById('palette-tabs'),
   paletteList: document.getElementById('palette-list'),
   blueprint: document.getElementById('select-blueprint'),
@@ -149,6 +151,7 @@ function syncUIState() {
   el.toolSelect.classList.toggle('active', controller.mode === 'select');
   el.toolErase.classList.toggle('active', controller.mode === 'erase');
   el.toolGrid.classList.toggle('active', controller.gridHelper.visible);
+  el.valLevel.textContent = `Floor ${controller.activeLevel + 1}`;
 }
 
 function getBlueprintCam() {
@@ -187,7 +190,8 @@ el.toolRedo.addEventListener('click', () => controller.redo());
 el.toolGrid.addEventListener('click', () => controller.toggleGrid());
 el.toolAutoRoof.addEventListener('click', () => controller.autoRoofAll());
 
-el.selectLevel.addEventListener('change', () => controller.setActiveLevel(parseInt(el.selectLevel.value, 10)));
+el.btnLevelDown.addEventListener('click', () => controller.stepLevel(-1));
+el.btnLevelUp.addEventListener('click', () => controller.stepLevel(1));
 el.blueprint.addEventListener('change', () => loadBlueprint(el.blueprint.value, true));
 el.btnClearAll.addEventListener('click', () => {
   controller.clearAll(true);

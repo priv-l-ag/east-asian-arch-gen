@@ -590,6 +590,7 @@ export function buildModularBlock(
     seed = 42,
     neighbors = { n: false, s: false, e: false, w: false },
     edgeNeighbors = { left: false, right: false },
+    balustradeNeighbors = { left: false, right: false, skipLeftPost: false, skipRightPost: false },
   }
 ) {
   const group = new THREE.Group();
@@ -652,24 +653,31 @@ export function buildModularBlock(
       break;
     }
 
-    // 3. Stone balustrade along edge (+Z at y = FOUND_H)
+    // 3. Stone balustrade along edge (+Z at y = FOUND_H) with unified corner/inline posts
     case 'foundation_balustrade': {
       const y0 = FOUND_H;
-      const z = HALF_U - 0.10;
-      group.add(createBox(GRID_U, 0.10, 0.14, matStone, [0, y0 + 0.05, z]));
-      group.add(createBox(GRID_U, 0.08, 0.12, matStone, [0, y0 + 0.72, z]));
-      group.add(createBox(GRID_U - 0.24, 0.48, 0.06, matStone, [0, y0 + 0.38, z]));
-      for (const sx of [-1, 1]) {
-        group.add(createBox(0.18, 0.88, 0.18, matStone, [sx * HALF_U, y0 + 0.44, z]));
-        group.add(createLatheProfile([[0.065, 0], [0.082, 0.07], [0.04, 0.16], [0.006, 0.22]], matStone, 14, [sx * HALF_U, y0 + 0.88, z]));
-      }
+      const z = HALF_U - 0.12;
+      const xLeft = balustradeNeighbors.left ? -HALF_U : -(HALF_U - 0.12);
+      const xRight = balustradeNeighbors.right ? HALF_U : (HALF_U - 0.12);
+      const spanW = Math.max(0.4, xRight - xLeft);
+      const cx = (xLeft + xRight) * 0.5;
+      group.add(createBox(spanW, 0.10, 0.14, matStone, [cx, y0 + 0.05, z]));
+      group.add(createBox(spanW, 0.08, 0.12, matStone, [cx, y0 + 0.72, z]));
+      group.add(createBox(Math.max(0.2, spanW - 0.20), 0.48, 0.06, matStone, [cx, y0 + 0.38, z]));
+      const addPost = (px) => {
+        group.add(createBox(0.18, 0.88, 0.18, matStone, [px, y0 + 0.44, z]));
+        group.add(createLatheProfile([[0.065, 0], [0.082, 0.07], [0.04, 0.16], [0.006, 0.22]], matStone, 14, [px, y0 + 0.88, z]));
+      };
+      if (!balustradeNeighbors.skipLeftPost) addPost(xLeft);
+      if (!balustradeNeighbors.skipRightPost) addPost(xRight);
       break;
     }
 
     // 4. Structural Bay (interior floor + 4 neighbor-aware inset entasis pillars + ceiling)
     case 'hall_core': {
-      const colR = 0.17;
+      const colR = 0.15;
       const colH = 2.84;
+      const floorH = 0.08;
       const xMin = neighbors.w ? -HALF_U : -(HALF_U - WALL_INSET);
       const xMax = neighbors.e ? HALF_U : HALF_U - WALL_INSET;
       const zMin = neighbors.n ? -HALF_U : -(HALF_U - WALL_INSET);
@@ -679,12 +687,13 @@ export function buildModularBlock(
       const midX = (xMin + xMax) * 0.5;
       const midZ = (zMin + zMax) * 0.5;
 
-      // Full floor slab matching terrace block
-      group.add(createBox(GRID_U, 0.08, GRID_U, matDark, [0, 0.04, 0]));
+      // Floor slab matching inset outer wall perimeter (prevents upper-story floors poking through lower roofs)
+      group.add(createBox(spanX + 0.08, floorH, spanZ + 0.08, matDark, [midX, floorH * 0.5, midZ]));
       for (const px of [xMin, xMax]) {
         for (const pz of [zMin, zMax]) {
-          group.add(createPlinth({ colRadius: colR, height: 0.24, material: matStone, segments: pillarSegments, styleType: style.foundationType, pos: [px, 0.12, pz] }));
-          group.add(createEntasisPillar({ radiusBottom: colR, radiusTop: colR * style.columnTaper, height: colH, material: matWood, segments: pillarSegments, pos: [px, colH * 0.5, pz] }));
+          // Seat plinth & pillar flush ON TOP of floor slab (y = 0.08) so zero stone pokes through slab edge
+          group.add(createPlinth({ colRadius: colR, height: 0.24, material: matStone, segments: pillarSegments, styleType: style.foundationType, pos: [px, floorH + 0.12, pz] }));
+          group.add(createEntasisPillar({ radiusBottom: colR, radiusTop: colR * style.columnTaper, height: colH - floorH, material: matWood, segments: pillarSegments, pos: [px, floorH + (colH - floorH) * 0.5, pz] }));
         }
       }
       // Recessed perimeter ceiling tie beams & ceiling slab strictly inside outer wall bounds
